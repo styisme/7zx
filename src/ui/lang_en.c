@@ -51,7 +51,7 @@ static const char *const en[S_COUNT] = {
   "and keeps no service, driver or DLL behind.",
   "Read only: 7z, zip, tar, gzip, bzip2, xz, lzma, Zstandard, ISO, "
   "CAB (store/MSZIP/LZX), RAR 4.x, LHA/LZH (all methods), ar/.deb, cpio, .Z and .001 volumes. "
-  "New archives are written as 7z. RAR5 (unpublished), MSI, CHM, WIM, "
+  "New archives are written as 7z. RAR5 compressed members, MSI, CHM, WIM, "
   "RPM and XAR are not included.",
   "Extraction writes next to the archive, into a folder named after it, "
   "unless a folder is picked for that job.",
@@ -65,7 +65,7 @@ static const char *const en[S_COUNT] = {
   "English",
   "File types associated with 7zx:",
   "Engine: 7-Zip 26.06",
-  "Everything listed above opens directly; use 7-Zip itself for RAR5, MSI, "
+  "Everything listed above opens directly; use 7-Zip itself for RAR5 m1..m5, MSI, "
   "CHM, WIM, RPM and XAR.",
   "The window is rebuilt after a language change.",
 

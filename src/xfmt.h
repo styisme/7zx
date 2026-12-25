@@ -84,6 +84,7 @@ int xf_iso_open(XArc *a);
 int xf_cab_open(XArc *a);
 int xf_zstd_decode(XArc *a, XSink *sink, U64 *outp);
 int xf_rar_open(XArc *a);
+int xf_rar5_open(XArc *a);
 int xf_lzh_open(XArc *a);
 int xf_ar_open(XArc *a);
 int xf_ar_extract(XArc *a, XSink *sink, unsigned idx);
@@ -97,6 +98,7 @@ int xf_lz5_decode(const U8 *in, U32 inLen, XSink *sink, U64 usize);
 int xf_pm2_decode(const U8 *in, U32 inLen, XSink *sink, U64 usize);
 int xf_lzs_decode(const U8 *in, U32 inLen, XSink *sink, U64 usize);
 int xf_rar_extract_all(XArc *a, XSink *sink, char **masks, unsigned n_masks);
+int xf_rar5_extract_all(XArc *a, XSink *sink, char **masks, unsigned n_masks);
 int xf_cab_extract_all(XArc *a, XSink *sink, char **masks, unsigned n_masks);
 int xf_iso_extract(XArc *a, XSink *sink, unsigned idx);
 /* copy a byte range of the container out through the sink */

@@ -1002,10 +1002,8 @@ int xf_rar_open(XArc *a)
     xf_set_error(a, "not a RAR archive");
     return 1;
   }
-  if (m[6] == 0x01 && m[7] == 0x00) {
-    xf_set_error(a, "RAR 5 archives are not supported yet");
-    return 1;
-  }
+  if (m[6] == 0x01 && m[7] == 0x00)      /* RAR 5 lives in its own file */
+    return xf_rar5_open(a);
   if (m[6] != 0x00) {
     xf_set_error(a, "unknown RAR variant");
     return 1;

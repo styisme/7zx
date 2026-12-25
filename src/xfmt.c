@@ -721,7 +721,13 @@ int xf_extract(XArc *a, XSink *sink, char **masks, unsigned n_masks)
 
   /* formats whose folders hold several files must be decoded in one pass */
   if (a->fmt == XF_CAB) return xf_cab_extract_all(a, sink, masks, n_masks);
-  if (a->fmt == XF_RAR) return xf_rar_extract_all(a, sink, masks, n_masks);
+  if (a->fmt == XF_RAR) {
+    U8 m[8];
+    if (zx_seek(xf_file(a), 0) && zx_read(xf_file(a), m, 8) == 8 &&
+        m[6] == 0x01 && m[7] == 0x00)
+      return xf_rar5_extract_all(a, sink, masks, n_masks);
+    return xf_rar_extract_all(a, sink, masks, n_masks);
+  }
 
   for (i = 0; i < a->n; i++) {
     const XEntry *e = &a->ent[i];

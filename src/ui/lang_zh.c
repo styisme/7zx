@@ -57,7 +57,7 @@ const char *const z7x_lang_zh[S_COUNT] = {
   "只读支持：7z、zip、tar、gzip、bzip2、xz、lzma、Zstandard、ISO、"
   "CAB（store/MSZIP/LZX）、RAR 4.x、LHA/LZH 全方法、ar/.deb、cpio、.Z 以及 .001 分卷。"
   "创建归档时使用 7z 格式。\r\n"
-  "未包含 RAR5（规范未公开）与 MSI、CHM、WIM、RPM、XAR 等格式。",
+  "未包含 RAR5 压缩成员（-m1..-m5）与 MSI、CHM、WIM、RPM、XAR 等格式。",
   "解压默认写在该归档旁边的同名文件夹里；执行时也可以另选文件夹。",
   "双击文件会先解压到 %TEMP%，再用系统为该类型登记的程序打开。",
   "下一次操作使用的密码（留空表示不使用）：",
@@ -68,7 +68,7 @@ const char *const z7x_lang_zh[S_COUNT] = {
   "English",
   "与 7zx 关联的文件类型：",
   "引擎：7-Zip 26.06",
-  "上面列出的格式都能直接打开；RAR5、MSI、CHM、WIM、RPM、XAR 请用 7-Zip 本身打开。",
+  "上面列出的格式都能直接打开；RAR5 压缩成员、MSI、CHM、WIM、RPM、XAR 请用 7-Zip 本身打开。",
   "切换语言后窗口会重建。",
 
   "关于 7zx",

@@ -169,7 +169,7 @@ type big.bin | 7zx a out.7z -si=big.bin
 7zx x  old.log.Z   -oD:\log          :: Unix compress
 ```
 
-**RAR5、MSI、CHM、WIM、RPM、XAR 与各类磁盘镜像仍未实现**，这些请用 7-Zip 本身打开。RAR 里用 PPMd 压缩的成员、加密头（`-hp`）会给明确提示而不是静默出错。
+**RAR5 的压缩成员（`-m1..-m5`）、MSI、CHM、WIM、RPM、XAR 与各类磁盘镜像仍未实现**（RAR5 的容器与 `-m0` store 成员已经能打开），这些请用 7-Zip 本身打开。RAR 里用 PPMd 压缩的成员、加密头（`-hp`）会给明确提示而不是静默出错。
 
 ## 4. 资源管理器右键菜单
 

@@ -379,6 +379,7 @@ static int lzh_method(LzhEnt *e, const char *m, U32 lhark)
     if (m[3] == '4') { e->method = 1; e->dictbits = 12; return 1; }
     if (m[3] == '5') { e->method = 1; e->dictbits = 13; return 1; }
     if (m[3] == '6') { e->method = 1; e->dictbits = 15; return 1; }
+    if (m[3] == 'x') { e->method = 1; e->dictbits = 18; return 1; }  /* UNLHA32's -lhx- */
     if (m[3] == '7') {
       e->method = 1;
       e->dictbits = 16;

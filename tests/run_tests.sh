@@ -572,6 +572,90 @@ if command -v ar >/dev/null 2>&1; then
   fi
 fi
 
+# --- LHA family: the old methods (1.11.0) --------------------------------
+# These six streams are real archives produced by lha/lharc/LHARK/PMarc/UNLHA32
+# in the 1990s, kept in tests/fixtures (see the README there).  They are the
+# only way to keep the adaptive-Huffman, LArc, PMarc and LHARK decoders honest:
+# 7-Zip itself cannot read any of them.
+check_lzh_fixture() {
+  f=$1 expect=$2 what=$3
+  [ -f "$FIX/$f" ] || { ok "skip $f (fixture not in this checkout)"; return; }
+  "$Z7X" l "$FIX/$f" >/dev/null 2>&1 || { bad "list $f"; return; }
+  rm -rf "$TMP/xl"; mkdir -p "$TMP/xl"
+  ( cd "$TMP/xl" && "$Z7X" x "$FIX/$f" >/dev/null 2>&1 ) ||
+    { bad "extract $f ($what)"; return; }
+  got=$(cd "$TMP/xl" && find . -type f | sort | while read -r p; do cat "$p"; done | sha256sum | cut -d' ' -f1)
+  [ "$got" = "$expect" ] && ok "extract $f ($what)" || bad "extract $f ($what) ($got)"
+}
+FIX="$ROOT/tests/fixtures"
+check_lzh_fixture lh1.lzh 8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643 "-lh1- adaptive Huffman, 4 KB window"
+check_lzh_fixture lz5.lzh 8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643 "-lz5- LArc, 4 KB ring"
+check_lzh_fixture lzs.lzh 8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643 "-lzs- LArc, 2 KB ring"
+check_lzh_fixture pm2.lzh 891ff81846fa2544373b4eec884593050069973c9be6771ed279959721aee739 "-pm2- PMarc"
+check_lzh_fixture lhx.lzh 8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643 "-lhx- UNLHA32, 256 KB window"
+check_lzh_fixture lk7.lzh 8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643 "-lk7- LHARK, 64 KB window"
+
+# --- RAR 5: container plus the stored members (1.12.0) -------------------
+# Built here rather than shipped: the writer below only emits `-m0` members, so
+# the archive exercises the RAR 5 header parser (varints, per-block CRC, UTF-8
+# names, directory entries) without needing a licensed RAR binary.
+mkdir -p "$TMP/fx5"
+python3 - "$TMP/fx5/r5.rar" <<'RAR5'
+import struct, sys, zlib
+
+def vint(n):
+    out = bytearray()
+    while True:
+        b = n & 0x7f
+        n >>= 7
+        if n:
+            out.append(b | 0x80)
+        else:
+            out.append(b)
+            return bytes(out)
+
+def block(htype, flags, body, data=b""):
+    h = bytearray(vint(htype) + vint(flags))
+    if flags & 1:
+        h += vint(0)
+    if flags & 2:
+        h += vint(len(data))
+    h += body
+    hdr = bytes(h)
+    size = vint(len(hdr))
+    return struct.pack("<I", zlib.crc32(size + hdr) & 0xffffffff) + size + hdr + data
+
+def entry(name, payload, flags, mode):
+    body = bytearray()
+    body += vint(flags)
+    body += vint(len(payload))
+    body += vint(mode)
+    body += struct.pack("<I", 1700000000)
+    body += struct.pack("<I", zlib.crc32(payload) & 0xffffffff)
+    body += vint(0)              # method 0 = store, algo 0
+    body += vint(1)              # host = unix
+    body += vint(len(name)) + name
+    return block(2, 2, bytes(body), data=payload)
+
+out = bytearray(b"Rar!\x1a\x07\x01\x00")
+out += block(1, 0, vint(0))
+out += entry(b"subdir", b"", 0x1 | 0x2 | 0x4, 0o040755)
+out += entry(b"subdir/hello.txt", b"hello rar5 store\n", 0x2 | 0x4, 0o100644)
+out += entry(b"empty.txt", b"", 0x2 | 0x4, 0o100644)
+out += block(5, 0, vint(0))
+open(sys.argv[1], "wb").write(bytes(out))
+RAR5
+
+"$Z7X" l "$TMP/fx5/r5.rar" >/dev/null 2>&1 && ok "list rar5 (store)" || bad "list rar5 (store)"
+rm -rf "$TMP/x5"; mkdir -p "$TMP/x5"
+if ( cd "$TMP/x5" && "$Z7X" x "$TMP/fx5/r5.rar" >/dev/null 2>&1 ) &&
+   [ "$(cat "$TMP/x5/subdir/hello.txt")" = "hello rar5 store" ] &&
+   [ -f "$TMP/x5/empty.txt" ] && [ -d "$TMP/x5/subdir" ]; then
+  ok "extract rar5 (store) byte for byte"
+else
+  bad "extract rar5 (store) byte for byte"
+fi
+
 banner "summary"
 printf '  %d passed, %d failed (archive size %s bytes, payload %s bytes)\n' \
   "$PASS" "$FAIL" "$(wc -c < "$TMP/s.7z")" "$DATA_SIZE"

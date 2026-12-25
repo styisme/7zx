@@ -61,14 +61,15 @@ READ ONLY FORMATS
     cab      Microsoft cabinet: store, MSZIP (deflate) and LZX
     zst      Zstandard (also .tzst)
     rar      RAR 4.x (Huffman/LZSS plus the E8, E8E9, Itanium, Delta,
-             RGB and Audio filters); RAR5 and PPMd members are refused
+             RGB and Audio filters); RAR5 containers and their -m0 members
+             are read, RAR5 compressed members and PPMd are refused
     lzh      LHA level 0/1/2: -lh0-, -lh1-, -lh2-, -lh4..-lh7-,
              -lz4-, -lz5-, -lzs-, -pm0-, -pm2-, -lk7- (LHARK)
     ar       ar archives, .deb packages, .a libraries
   l / t / x / e work on all of them; a / u / d / rn write 7z only.
   .tar.gz, .tar.bz2, .tar.xz and .tar.zst are unwrapped in one pass.
 
-  Not supported: RAR5 (the format is unpublished), MSI, CHM, WIM, RPM,
+  Not supported: RAR5 compressed members (m1..m5), MSI, CHM, WIM, RPM,
   XAR and disk images. Please open those with 7-Zip itself.
 
 
