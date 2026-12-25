@@ -298,7 +298,7 @@ int zx_shell_reg(int unregister);
 
 /* entry point shared by both platforms */
 int zx_main(int argc, char **argv);
-/* graphical front end (src/ui/winui.c), Win32 builds only */
+/* graphical front end (src/ui/fm.c), Win32 builds only */
 int zx_ui_main(int argc, char **argv);
 
 #endif /* Z7X_H */
