@@ -75,6 +75,18 @@ This is an **independent implementation**, not a 7-Zip fork, and no 7-Zip C++ ap
 
 ---
 
+## 🖼️ Screenshots
+
+The GUI running under Wine (XP colours): tree on the left (`g.7z > data`), the items of that folder on the right, log and progress bar at the bottom.
+
+![7zxui.exe](docs/gui-wine-xp-style.png)
+
+The `Help` menu installs/removes the Explorer context menu — same as `7zx reg` / `7zx unreg`:
+
+![Help menu](docs/gui-shell-menu.png)
+
+---
+
 ## 📱 Quick start
 
 1. Grab `7zx-<version>-win32.zip` from [Releases](https://github.com/styisme/7zx/releases) and unzip `7zx.exe`, `7zxui.exe`, `7zxsfs.exe`, `7zxshellext.dll` into **one directory** (the shell extension and the SFX stub look for their siblings).

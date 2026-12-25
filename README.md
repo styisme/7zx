@@ -75,6 +75,18 @@
 
 ---
 
+## 🖼️ 界面
+
+图形版（Wine 下实机截图，XP 配色）：左侧树 `g.7z > data`、右侧列出该层条目、底部日志与进度条。
+
+![7zxui.exe](docs/gui-wine-xp-style.png)
+
+`Help` 菜单里可以直接装卸资源管理器右键菜单，等价于 `7zx reg` / `7zx unreg`：
+
+![Help menu](docs/gui-shell-menu.png)
+
+---
+
 ## 📱 快速开始
 
 1. 下载 [Release](https://github.com/styisme/7zx/releases) 里的 `7zx-<版本>-win32.zip`，解压得到 `7zx.exe`、`7zxui.exe`、`7zxsfs.exe`、`7zxshellext.dll`，放到**同一个目录**（右键菜单与自解压都按同目录找同伴）。
