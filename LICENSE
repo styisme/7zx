@@ -19,10 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
----------------------------------------------------------------------------
-third_party/lzma-sdk/  is the LZMA SDK by Igor Pavlov, placed in the public
-domain.  See third_party/lzma-sdk/License.txt.
-
-7-Zip is a trademark of Igor Pavlov.  This project is format compatible with
-7-Zip but is not affiliated with or endorsed by its author.
