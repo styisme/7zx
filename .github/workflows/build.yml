@@ -1,0 +1,46 @@
+name: Build win32
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install mingw-w64 (i686) and zip
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-mingw-w64-i686 binutils-mingw-w64-i686 zip
+
+      - name: Build host binary (Linux, used by the tests)
+        run: make -B host
+
+      - name: Run the regression suite
+        run: make test
+
+      - name: Build the Windows binaries
+        run: make -B all
+
+      - name: Check the PE headers stay Win95 compatible
+        run: |
+          for f in dist/7zx.exe dist/7zxui.exe dist/7zxsfs.exe; do
+            echo "== $f"
+            objdump -p "$f" | grep -E "MajorSubsystemVersion|MinorSubsystemVersion|Subsystem"
+            objdump -p "$f" | grep "DLL Name"
+          done
+          # the console build and the SFX stub must only import KERNEL32
+          test "$(objdump -p dist/7zx.exe | grep -c 'DLL Name')" = "1"
+          test "$(objdump -p dist/7zxsfs.exe | grep -c 'DLL Name')" = "1"
+
+      - name: Package
+        run: make release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: 7zx-win32
+          path: dist/7zx-*-win32.zip

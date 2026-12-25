@@ -1,0 +1,12 @@
+# build output
+dist/
+obj/
+*.o
+*.exe
+*.dll
+build/__pycache__/
+
+# scratch archives from manual testing
+*.7z
+*.7z.0*
+!tests/fixtures/*.7z
