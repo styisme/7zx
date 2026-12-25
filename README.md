@@ -127,7 +127,7 @@ sudo apt-get install gcc-mingw-w64-i686 binutils-mingw-w64-i686 zip
 make host        # Linux 验证版 -> dist/7zx（跑测试用）
 make all         # win32 + ui + shell + sfx 四件套
 make release     # 打发布包 dist/7zx-<版本>-win32.zip
-make test        # 回归测试（129 项）
+make test        # 回归测试（130 项；不带 `REF7Z` 时为 91 项）
 
 REF7Z=/path/to/official/7zz make test   # 带上官方 7-Zip 做交叉验证
 ```
@@ -141,7 +141,7 @@ REF7Z=/path/to/official/7zz make test   # 带上官方 7-Zip 做交叉验证
 | 路径 | 用途 |
 | --- | --- |
 | `build/version_gen.py` | 版本号注入：`--set X.Y.Z` / `--build N` / `--date` / `--print` |
-| `tests/run_tests.sh` | 129 项回归：建包/解包/往返字节比对/官方交叉验证/分卷/加密/长路径 |
+| `tests/run_tests.sh` | 130 项回归（含官方交叉验证；无 `REF7Z` 时 91 项）：建包/解包/往返字节比对/官方交叉验证/分卷/加密/长路径 |
 | `tests/shellext_probe.cpp` | 右键菜单 COM 探针（`CoCreateInstance` → `QueryContextMenu` → `InvokeCommand`） |
 | `.github/workflows/build.yml` | CI：构建 → 跑测试 → 校验 PE 头与导入表 |
 

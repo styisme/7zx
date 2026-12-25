@@ -42,7 +42,7 @@ make all && make test
 
 ## 测试要求
 
-任何改动都必须 `make test` 全绿（当前 **129 项**）。涉及容器格式或 coder 链的改动，还要做官方交叉验证：
+任何改动都必须 `make test` 全绿（当前 **130 项**，不设 `REF7Z` 时为 91 项）。涉及容器格式或 coder 链的改动，还要做官方交叉验证：
 
 ```bash
 REF7Z=/path/to/official/7zz make test

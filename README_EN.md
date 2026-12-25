@@ -127,7 +127,7 @@ sudo apt-get install gcc-mingw-w64-i686 binutils-mingw-w64-i686 zip
 make host        # Linux build -> dist/7zx (used by the tests)
 make all         # win32 + ui + shell + sfx
 make release     # dist/7zx-<version>-win32.zip
-make test        # 129 regression tests
+make test        # 130 regression tests (91 without REF7Z)
 
 REF7Z=/path/to/official/7zz make test   # cross-check against official 7-Zip
 ```
@@ -139,7 +139,7 @@ Key flags: `-march=i386 -mtune=i386` (386 baseline, no CMOV/SSE),
 | Path | Purpose |
 | --- | --- |
 | `build/version_gen.py` | version injection: `--set X.Y.Z` / `--build N` / `--date` / `--print` |
-| `tests/run_tests.sh` | 129 tests: create/extract round trips, official cross-checks, volumes, AES, long paths |
+| `tests/run_tests.sh` | 130 tests (91 without `REF7Z`): create/extract round trips, official cross-checks, volumes, AES, long paths |
 | `tests/shellext_probe.cpp` | COM probe for the context menu (`CoCreateInstance` → `QueryContextMenu` → `InvokeCommand`) |
 | `.github/workflows/build.yml` | CI: build → test → assert PE headers and import tables |
 

@@ -206,8 +206,11 @@ rm -rf "$TMP/xsel" && mkdir -p "$TMP/xsel"
 banner "password switch (-p)"
 "$Z7X" a -psecret "$TMP/enc.7z" "$TMP/data" >/dev/null 2>&1 && ok "-p encrypts when writing" ||
   bad "-p encrypts when writing"
-"$REF7Z" t -psecret "$TMP/enc.7z" >/dev/null 2>&1 && ok "official 7zz opens our encrypted archive" ||
-  bad "official 7zz opens our encrypted archive"
+"$Z7X" t -psecret "$TMP/enc.7z" >/dev/null 2>&1 && ok "our own reader takes the password" ||
+  bad "our own reader takes the password"
+[ -n "$REF7Z" ] && { "$REF7Z" t -psecret "$TMP/enc.7z" >/dev/null 2>&1 &&
+  ok "official 7zz opens our encrypted archive" ||
+  bad "official 7zz opens our encrypted archive"; }
 "$Z7X" t "$TMP/enc.7z" >/dev/null 2>&1 && bad "encrypted archive must need a password" ||
   ok "encrypted archive needs a password"
 "$Z7X" t "$TMP/enc.7z" -psecret >/dev/null 2>&1 && ok "our own reader opens it with the password" ||
