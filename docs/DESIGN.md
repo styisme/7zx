@@ -23,7 +23,7 @@
 | Win32 平台层 | 自研 `src/os/plat_win.c` | 只调 `kernel32.dll` 的 ANSI API，自带 memcpy/heap/argv/console，入口 `zx_win_entry` |
 | 老系统兜底 | 自研 `src/os/win9x_compat.c` | `IsProcessorFeaturePresent` 自实现、`lock; xaddl` 原子操作、9x 线程回落判定 |
 | 前端（控制台） | 自研 `src/main.c` | 八个命令 + 全套开关解析 |
-| 前端（图形） | 自研 `src/ui/winui.c`、`src/ui/dragout.c` | 纯 user32 控件 + GDI 自绘进度 + 手写 `IDataObject` 拖出 |
+| 前端（图形） | 自研 `src/ui/fm.c`（7-Zip 文件管理器式布局）、`src/ui/lang_*.c`、`src/ui/dragout.c` | 纯 user32 控件 + GDI 自绘进度 + 手写 `IDataObject` 拖出 |
 | 桌面集成 | 自研 `src/shell/shellext.c` | 纯 C 手写 COM 的 `IContextMenu` |
 
 ## 容器写入的关键点

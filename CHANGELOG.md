@@ -3,6 +3,28 @@
 版本号规则：语义化版本 `MAJOR.MINOR.PATCH`，`versionCode = MAJOR*10000 + MINOR*100 + PATCH`。
 修 bug 只升 PATCH，新增功能升 MINOR，破坏兼容才升 MAJOR。
 
+## v1.8.0 — 2026-12-25（versionCode 10800，build 11）
+
+### 新增
+- **多格式只读层（`src/fmt/`）**：zip（stored/deflate/zip64 中央目录）、tar、gzip、bzip2、xz、lzma、ISO 9660（含 Joliet）以及 `.001` 分卷拼接后按内容识别内层格式；`.tar.gz` / `.tar.bz2` / `.tar.xz` 两层容器一次穿透。`l / t / x / e` 四个命令对全部格式同语义，解码器全部自研、不依赖系统 DLL。
+- **图形界面重写为 7-Zip 文件管理器式**（`src/ui/fm.c`）：菜单 文件/编辑/查看/书签/工具/帮助，工具栏 添加/解压/测试/复制/移动/删除/信息，`归档:` 地址行 + 历史下拉 + `...`，五列列表、状态条「就绪 | N 个对象」，子目录进入与 `..` 回退，双击文件先解到 `%TEMP%\7zx` 再交给系统默认程序，快捷键 `Ctrl+O / F5 / Del / Ctrl+A / Ctrl+B`。
+- **中英文界面**（`src/ui/lang.h`、`lang_en.c`、`lang_zh.c`）：`工具 → 选项 → 语言` 三选（自动/简体中文/English），注册表 `HKCU\Software\7zx\Lang` 记忆；中文界面下菜单栏与消息框也切到宋体 + GB2312（`SPI_SETNONCLIENTMETRICS`），系统 ANSI 代码页不是 936 时自动回退英文，避免满屏方块。
+- **选项对话框 6 页**：系统 / 7-Zip（本版本可打开的扩展名、明确不支持的 RAR / Zstandard / CAB-LZX）/ 文件夹 / 编辑器 / 设置（口令）/ 语言。
+- **打开对话框过滤器**：按 `OPENFILENAME` 的 `描述\0掩码\0…\0\0` 正确拼装，默认列出全部支持的归档。
+
+### 修复
+- **Win32 列目录崩溃**：`xf_cli_try` 的 `l` 分支把 7 个 NULL 传给 `zx_ft_to_parts()`，Windows 侧实现会写穿空指针（宿主实现恰好容忍），现在改为正常取日期时间并补零打印。
+- **zip DOS 时间差 369 年**：`xf_dos_time()` 在"从 1601 年起的秒数"上又加了一次 1970 纪元偏移，日期显示成 2395 年；去掉重复偏移。
+- **单文件流显示全名**：`.lzma` / `.bz2` / `.gz` 等只保留去掉压缩后缀的名字（`l.lzma → l`），与 7-Zip 一致。
+- **选项对话框「确定」按钮显示成 `7zx`**：`S_OK` 与 `objbase.h` 的 `S_OK` 宏（HRESULT 0）撞名，`g_T[S_OK]` 实际取到 `g_T[0]`；枚举改名为 `S_OK_BTN` / `S_CANCEL_BTN`。
+- **打开归档后标题不更新**：`open_archive()` 补 `update_title()`。
+
+### 测试
+- 回归套件 **130 → 150 项**：新增「只读容器」一节，用 Python 标准库现造 zip / tar / tar.gz / tar.bz2 / tar.xz / gz / bz2 / xz / lzma / ISO9660 镜像并逐字节比对解包结果，另加 `.001` 分卷拼接（不带 `REF7Z` 也可全绿）。
+
+### 说明
+- RAR、Zstandard、CAB-LZX 仍不做：unRAR 许可证禁止把其代码用于其他解压器，RAR5 规范未公开；后两者属体积/复杂度取舍，界面与文档均已写明。
+
 ## v1.7.0 — 2026-12-25（versionCode 10700，build 10）
 
 ### 新增

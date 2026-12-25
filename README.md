@@ -5,7 +5,7 @@
 > 7-Zip 引擎的 Win32 原生移植。**四个文件、一个 220 KB 的 EXE，从 Windows 95 一路跑到 Windows 11**，不装 .NET、不装 VC++ 运行库、不带 CRT——内核是 7-Zip 官方 LZMA SDK 26.06 的纯 C 引擎，外壳是自己写的 7z 容器读写与古典 Win32 界面。
 
 [![Build win32](https://github.com/styisme/7zx/actions/workflows/build.yml/badge.svg)](https://github.com/styisme/7zx/actions/workflows/build.yml)
-[![Version](https://img.shields.io/badge/version-1.7.0-512BD4)]()
+[![Version](https://img.shields.io/badge/version-1.8.0-512BD4)]()
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Made with AI](https://img.shields.io/badge/made%20with-AI-FF6B6B)](docs/AI_DISCLOSURE.md)
 [![Platform](https://img.shields.io/badge/platform-Windows%2095%20~%2011-brightgreen)]()
@@ -22,7 +22,7 @@
 
 ## 📦 版本与来源
 
-当前版本：**v1.7.0**（`versionCode 10700`，版本号唯一来源为 [CHANGELOG.md](CHANGELOG.md) 与 `VERSION`，由 `build/version_gen.py` 注入源码、PE 资源、标题栏与 `-version` 输出）。
+当前版本：**v1.8.0**（`versionCode 10800`，版本号唯一来源为 [CHANGELOG.md](CHANGELOG.md) 与 `VERSION`，由 `build/version_gen.py` 注入源码、PE 资源、标题栏与 `-version` 输出）。
 
 **基于官方 7-Zip 26.06 的引擎移植**：压缩解码内核原样 vendor 官方 LZMA SDK 26.06 的 C 源码（`third_party/lzma-sdk/C/`），7z 容器的写入器、解包器、命令行前端、图形界面、自解压桩与资源管理器扩展全部自研。
 
@@ -39,6 +39,12 @@
 - **固实与非固实**：默认固实块，`-ms=off` 回到逐文件；`-mx=0/1/5/9` 与 `-md/-mfb/-mc/-mo` 全部生效。
 - **自建包必过官方校验**：每一档方法矩阵都用官方 26.06 的 `7zz t` 交叉验过，解出的字节与原始树逐字节一致。
 
+### 📂 只读打开（7-Zip 能开的常见格式）
+- **zip**（stored + deflate + zip64 中央目录）、**tar**、**gzip(.gz/.tgz)**、**bzip2(.bz2/.tbz/.tbz2)**、**xz(.xz/.txz)**、**lzma**、**ISO 9660**（含 Joliet 名）、**`.001` 分卷**（自动拼接后按内容识别内层格式）、以及 `.z` / `.cpio` 的探测。
+- 两层容器直接穿：`.tar.gz` / `.tar.bz2` / `.tar.xz` 一次解出目录树，不用先解外层再解内层。
+- 解这些格式只走**自研解码器**（`src/fmt/`），不依赖系统 DLL；`l` / `t` / `x` / `e` 四个命令与 7z 同语义，图形界面里也照样浏览、解压、测试。
+- 明确**不做**的：RAR（unRAR 许可证禁止把其代码用于其它解压器，RAR5 规范未公开）、Zstandard、CAB-LZX。界面的「7-Zip」选项页与文档都写明了"请用 7-Zip 本身打开"。
+
 ### 🔐 加密与头部
 - **7zAES 双向**：`a -pPASSWORD` 建 AES-256 加密包，`x -pPASSWORD` 解官方建的加密包；C 版 SDK 缺这个 coder，加密/解密两侧都是自己挂进 coder 链的。
 - **`-mhe=on` 加密头部**：文件名也一起加密，没有口令连目录都看不到。
@@ -54,11 +60,13 @@
 - 版本号一条命令注入全项目：`python3 build/version_gen.py --set 1.7.1`（构建号自动 +1）。
 
 ### 🖥️ 图形界面（7zxui.exe）
-- **照 7-Zip 文件管理器的布局**：上面路径栏、左边树、右边条目列表、下面是日志、最底一条进度/状态条。
-- **纯内建控件**：`BUTTON / EDIT / LISTBOX / STATIC`，**完全不碰 comctl32**；树形视图是运行时 `LoadLibraryA("comctl32.dll")` 动态拿的，拿不到自动退回单列表平铺模式。
-- **GDI 自绘进度条**（不是 `PROGRESS_CLASS`）+ Cancel 按钮，中断后已解出的文件保留。
-- **多选与拖出**：`LBS_EXTENDEDSEL` 多选，Extract 只解选中项、Delete 删选中项；在选中项上按住左键拖出，走自写 `IDataObject`(CF_HDROP) + `IDropSource` 交给资源管理器。
-- **拖入即开**：`.7z` 直接拖到窗口上。
+- **和 7-Zip 文件管理器同一套交互**：菜单 `文件 / 编辑 / 查看 / 书签 / 工具 / 帮助`，工具栏 `添加 / 解压 / 测试 / 复制 / 移动 / 删除 / 信息`，`归档:` 地址行 + 下拉历史 + `...` 浏览，五列列表（名称 / 大小 / 压缩后 / 修改时间 / 属性），底部状态条「就绪 | N 个对象」。
+- **中文界面**：内置简体中文与英文两套字符串，`工具 → 选项 → 语言` 可切换或跟随系统；中文界面下连菜单栏与消息框都换成宋体 + GB2312 字符集（`SystemParametersInfo(SPI_SETNONCLIENTMETRICS)`），不会出现"菜单全是方块"。
+- **进入子目录 / `..` 上退 / 双击文件**先解到 `%TEMP%\7zx` 再交给系统默认程序；`Ctrl+O`、`F5`、`Del`、`Ctrl+A`、`Ctrl+B` 等快捷键与 7-Zip 一致。
+- **纯内建控件**：`BUTTON / EDIT / LISTBOX / STATIC`，**完全不碰 comctl32**；列表优先在运行时 `LoadLibraryA("comctl32.dll")` 拿 `SysListView32`（XP 观感），拿不到自动退回 `LISTBOX` 平铺模式，Win95 也不崩。
+- **GDI 自绘状态条**（进度 + 取消），中断后已解出的文件保留。
+- **多选与拖出**：多选后 `解压` 只解选中项、`删除` 删选中项；选中项上按住左键拖出，走自写 `IDataObject`(CF_HDROP) + `IDropSource` 交给资源管理器。
+- **拖入即开**：任意支持的归档拖到窗口上就打开。
 
 ### 🧩 桌面集成（7zxshellext.dll）
 - **右键菜单三项**：`.7z` 文件上 `Extract with 7zx here` / `Extract to "<包名>\"`，文件夹/驱动器/任意文件上 `Add to "<名字>.7z"`。
@@ -77,11 +85,17 @@
 
 ## 🖼️ 界面
 
-图形版（Wine 下实机截图，XP 配色）：左侧树 `g.7z > data`、右侧列出该层条目、底部日志与进度条。
+图形版实机截图（Wine 10 + 简体中文，`工具 → 选项 → 语言` 选「简体中文」）：
 
-![7zxui.exe](docs/gui-wine-xp-style.png)
+![7zxui.exe 中文界面](docs/gui-zh.png)
 
-`Help` 菜单里可以直接装卸资源管理器右键菜单，等价于 `7zx reg` / `7zx unreg`：
+双击目录进入下一层，`..` 回退，列宽与 7-Zip 一致（名称 / 大小 / 压缩后 / 修改时间 / 属性）：
+
+![进入子目录](docs/gui-zh-navigate.png)
+
+选项对话框照 7-Zip 分页：`系统 / 7-Zip / 文件夹 / 编辑器 / 设置 / 语言`，「7-Zip」页列出本版本能打开的扩展名与明确不支持的 RAR / Zstandard / CAB-LZX。
+
+`帮助` 菜单里可以直接装卸资源管理器右键菜单，等价于 `7zx reg` / `7zx unreg`：
 
 ![Help menu](docs/gui-shell-menu.png)
 

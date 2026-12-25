@@ -41,7 +41,8 @@ COMDLG32.DLL / GDI32.dll / KERNEL32.dll / SHELL32.dll / USER32.dll
   进度条是自己 `RegisterClassA` 出来再用 GDI 画的。所以不依赖 IE 版本
   （Win95 原始版只有 comctl32 4.0，`PROGRESS_CLASS` / `ListView` 会直接创建失败）。
 - 同样 `-nostdlib`：GUI 里没有 `sprintf` / `strlen`，数字、对齐、字符串拼接都是手写的。
-- 界面文字全 ASCII：Win95 可能是任意 OEM 代码页，中文标签会变问号。
+- 界面文字走 ANSI：Win32 按系统 ANSI 代码页绘制窗口文本，所以中文界面要求代码页为 936（中文版 Windows）。程序启动时用 `GetACP()` 判断，非 936 自动回退英文界面，避免满屏问号；也可在「选项 → 语言」里固定语言（1.8.0 起）。
+- 中文界面下菜单栏与消息框通过 `SystemParametersInfo(SPI_SETNONCLIENTMETRICS)` 换成宋体 + charset 134，否则菜单项在只带英文字体的系统上会显示成方块。
 
 ## 1c. 右键菜单扩展（7zxshellext.dll）
 
@@ -168,4 +169,6 @@ wine dist/7zx.exe a w.7z data && /path/to/7zz t w.7z            # 官方 7-Zip �
 | 单文件 > 4GB | 未实测 | `GetFileSize`/`SetFilePointer` 都带高 32 位参数，理论上可到 16EB |
 | 路径 > 260 字节 | 支持（NT 系） | ≥248 字符时自动 `\\?\` 绝对化 + 前缀；Win9x 无该前缀，保持 260 上限 |
 | GUI 多选 / 批量 | 支持（1.7.0） | `LBS_EXTENDEDSEL`；Extract 只解选中、Delete 删选中 |
+| 只读格式 zip/tar/gz/bz2/xz/lzma/iso/.001 | 支持（1.8.0） | `src/fmt/`，自研解码器，Win95 上同样可用 |
+| GUI 7-Zip 文件管理器式界面 + 中英文 | 支持（1.8.0） | `src/ui/fm.c` + `lang_*.c`；中文需代码页 936 |
 | GUI 拖出到资源管理器 | 支持（1.7.0） | 自写 `IDataObject`(CF_HDROP)+`IDropSource`，`src/ui/dragout.c`，导入 ole32（Win95 自带） |

@@ -5,7 +5,7 @@
 > A native Win32 port of the 7-Zip engine. **Four files, one 220 KB EXE, Windows 95 through Windows 11** — no .NET, no VC++ runtime, no CRT. The codec core is 7-Zip's official LZMA SDK 26.06 pure C engine; the 7z container layer and the classic Win32 UI are written from scratch.
 
 [![Build win32](https://github.com/styisme/7zx/actions/workflows/build.yml/badge.svg)](https://github.com/styisme/7zx/actions/workflows/build.yml)
-[![Version](https://img.shields.io/badge/version-1.7.0-512BD4)]()
+[![Version](https://img.shields.io/badge/version-1.8.0-512BD4)]()
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Made with AI](https://img.shields.io/badge/made%20with-AI-FF6B6B)](docs/AI_DISCLOSURE.md)
 [![Platform](https://img.shields.io/badge/platform-Windows%2095%20~%2011-brightgreen)]()
@@ -22,7 +22,7 @@
 
 ## 📦 Version and provenance
 
-Current release: **v1.7.0** (`versionCode 10700`). The single source of truth is [CHANGELOG.md](CHANGELOG.md) plus the `VERSION` file; `build/version_gen.py` injects it into the sources, the PE resource, the window title and `-version` output.
+Current release: **v1.8.0** (`versionCode 10800`). The single source of truth is [CHANGELOG.md](CHANGELOG.md) plus the `VERSION` file; `build/version_gen.py` injects it into the sources, the PE resource, the window title and `-version` output.
 
 **Based on 7-Zip 26.06.** The decompression/compression core is the official LZMA SDK 26.06 C source, vendored as-is under `third_party/lzma-sdk/C/`. The 7z writer, the extractor, the CLI front end, the GUI, the SFX stub and the shell extension are all original code.
 
@@ -39,6 +39,12 @@ This is an **independent implementation**, not a 7-Zip fork, and no 7-Zip C++ ap
 - **Solid or per-file** — solid by default, `-ms=off` for per-file; `-mx=0/1/5/9`, `-md/-mfb/-mc/-mo` all honoured.
 - **Every archive we write passes `7zz t`** from the official 26.06 build, byte-for-byte identical after extraction.
 
+### 📂 Read-only containers (the formats 7-Zip opens)
+- **zip** (stored, deflate, zip64 central directory), **tar**, **gzip**, **bzip2**, **xz**, **lzma**, **ISO 9660** (Joliet names) and **`.001` volumes** (stitched, then the inner format is sniffed); `.z` / `.cpio` are probed.
+- **Two-layer containers** (`.tar.gz` / `.tar.bz2` / `.tar.xz`) unwrap in one pass and produce the directory tree directly.
+- All of it uses **in-tree decoders** (`src/fmt/`), no system DLLs. `l` / `t` / `x` / `e` behave like the 7z ones, and the GUI browses, extracts and tests these archives as well.
+- Deliberately **not** supported: RAR (the unRAR licence forbids reusing its code in another extractor, and RAR5 is not published), Zstandard, CAB-LZX. The GUI's "7-Zip" options page and the docs both say "open those with 7-Zip itself".
+
 ### 🔐 Encryption and headers
 - **7zAES both ways** — `a -pPASSWORD` writes AES-256 archives, `x -pPASSWORD` reads official ones. The C SDK lacks this coder, so both directions are hooked into the coder chain here.
 - **`-mhe=on`** — encrypted headers: file names are hidden until the password is given.
@@ -54,11 +60,13 @@ This is an **independent implementation**, not a 7-Zip fork, and no 7-Zip C++ ap
 - One command stamps the version everywhere: `python3 build/version_gen.py --set 1.7.1` (build number auto-increments).
 
 ### 🖥️ GUI (`7zxui.exe`)
-- **7-Zip File Manager layout** — path bar, tree on the left, item list on the right, log below, progress/status bar at the bottom.
-- **Built-in controls only** — `BUTTON / EDIT / LISTBOX / STATIC`. **No comctl32 dependency**: the tree view is loaded at runtime via `LoadLibraryA("comctl32.dll")` and falls back to a flat list when unavailable.
-- **GDI-drawn progress bar** (not `PROGRESS_CLASS`) with a Cancel button; already-extracted files are kept on abort.
-- **Multi-select and drag-out** — `LBS_EXTENDEDSEL`; Extract/Delete act on the selection; dragging a selection out hands a hand-written `IDataObject` (CF_HDROP) + `IDropSource` to Explorer.
-- **Drop a `.7z` on the window** to open it.
+- **Same interaction model as the 7-Zip File Manager** — menus `File / Edit / View / Bookmarks / Tools / Help`, toolbar `Add / Extract / Test / Copy / Move / Delete / Info`, an `Archive:` combo with `...` browse, five columns (Name / Size / Packed / Modified / Attributes) and a `Ready | N objects` status bar.
+- **Chinese and English UI** — `Tools → Options → Language` switches or follows the system; in Chinese mode the menu bar and message boxes also switch to SimSun + charset 134 (`SystemParametersInfo(SPI_SETNONCLIENTMETRICS)`), so menus never render as empty boxes.
+- **Sub-folders, `..`, double-click** — a file is extracted to `%TEMP%\7zx` first and then handed to the shell; `Ctrl+O`, `F5`, `Del`, `Ctrl+A`, `Ctrl+B` match 7-Zip.
+- **Built-in controls only** — `BUTTON / EDIT / LISTBOX / STATIC`. **No comctl32 dependency**: `SysListView32` is loaded at runtime via `LoadLibraryA("comctl32.dll")` and the list falls back to a plain `LISTBOX` when unavailable, so Windows 95 still works.
+- **GDI-drawn status bar** (progress + cancel); already-extracted files are kept on abort.
+- **Multi-select and drag-out** — Extract/Delete act on the selection; dragging hands a hand-written `IDataObject` (CF_HDROP) + `IDropSource` to Explorer.
+- **Drop an archive on the window** to open it.
 
 ### 🧩 Shell integration (`7zxshellext.dll`)
 - **Three context-menu entries** — `Extract with 7zx here` and `Extract to "<name>\"` on `.7z` files, `Add to "<name>.7z"` on folders, drives and any file.
@@ -77,9 +85,15 @@ This is an **independent implementation**, not a 7-Zip fork, and no 7-Zip C++ ap
 
 ## 🖼️ Screenshots
 
-The GUI running under Wine (XP colours): tree on the left (`g.7z > data`), the items of that folder on the right, log and progress bar at the bottom.
+The GUI on a real run (Wine 10, Simplified Chinese selected under `Tools → Options → Language`):
 
-![7zxui.exe](docs/gui-wine-xp-style.png)
+![7zxui.exe, Chinese UI](docs/gui-zh.png)
+
+Double-click a folder to descend, `..` to go back; the columns match 7-Zip (Name / Size / Packed / Modified / Attributes):
+
+![inside a folder](docs/gui-zh-navigate.png)
+
+The options dialog mirrors 7-Zip's pages: `System / 7-Zip / Folders / Editor / Settings / Language`. The 7-Zip page lists the extensions this build opens and names RAR / Zstandard / CAB-LZX as unsupported.
 
 The `Help` menu installs/removes the Explorer context menu — same as `7zx reg` / `7zx unreg`:
 
