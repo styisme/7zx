@@ -49,10 +49,10 @@ static const char *const en[S_COUNT] = {
   "Apply",
   "7zx is a self contained 7-Zip engine port. It runs from a single folder "
   "and keeps no service, driver or DLL behind.",
-  "Read-only support: 7z, zip, tar, gzip, bzip2, xz, lzma, ISO and .001 "
-  "volumes.  Creating archives is done with the 7z format.\r\n"
-  "RAR and Zstandard are not included: the unRAR licence forbids re-using "
-  "its code in another extractor, and the RAR5 format is not published.",
+  "Read only: 7z, zip, tar, gzip, bzip2, xz, lzma, Zstandard, ISO, "
+  "CAB (store/MSZIP/LZX), RAR 4.x, LHA/LZH, ar/.deb and .001 volumes. "
+  "New archives are written as 7z. RAR5 (unpublished), MSI, CHM, WIM, "
+  "RPM and XAR are not included.",
   "Extraction writes next to the archive, into a folder named after it, "
   "unless a folder is picked for that job.",
   "Double click on a file extracts it to %TEMP% and opens it with the "
@@ -65,8 +65,8 @@ static const char *const en[S_COUNT] = {
   "English",
   "File types associated with 7zx:",
   "Engine: 7-Zip 26.06",
-  "RAR, Zstandard (zst) and CAB-LZX archives are opened by 7-Zip itself, "
-  "not by this build.",
+  "Everything listed above opens directly; use 7-Zip itself for RAR5, MSI, "
+  "CHM, WIM, RPM and XAR.",
   "The window is rebuilt after a language change.",
 
   "About 7zx",

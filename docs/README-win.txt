@@ -58,12 +58,17 @@ READ ONLY FORMATS
     iso      ISO 9660, Joliet names
     .001     volumes stitched together, inner format sniffed
     z, cpio  .Z and cpio (odc / newc / crc)
+    cab      Microsoft cabinet: store, MSZIP (deflate) and LZX
+    zst      Zstandard (also .tzst)
+    rar      RAR 4.x (Huffman/LZSS plus the E8, E8E9, Itanium, Delta,
+             RGB and Audio filters); RAR5 and PPMd members are refused
+    lzh      LHA level 0/1/2: -lh0-, -lh4..-lh7- (4/8/32/64 KB window)
+    ar       ar archives, .deb packages, .a libraries
   l / t / x / e work on all of them; a / u / d / rn write 7z only.
-  .tar.gz, .tar.bz2 and .tar.xz are unwrapped in one pass.
+  .tar.gz, .tar.bz2, .tar.xz and .tar.zst are unwrapped in one pass.
 
-  Not supported on purpose: RAR (the unRAR licence forbids reusing its code
-  in another extractor and RAR5 is unpublished), Zstandard, CAB-LZX.
-  Please open those with 7-Zip itself.
+  Not supported: RAR5 (the format is unpublished), MSI, CHM, WIM, RPM,
+  XAR and disk images. Please open those with 7-Zip itself.
 
 
 EXPLORER RIGHT CLICK MENU (7zxshellext.dll)

@@ -40,10 +40,14 @@
 - **自建包必过官方校验**：每一档方法矩阵都用官方 26.06 的 `7zz t` 交叉验过，解出的字节与原始树逐字节一致。
 
 ### 📂 只读打开（7-Zip 能开的常见格式）
-- **zip**（stored + deflate + zip64 中央目录）、**tar**、**gzip(.gz/.tgz)**、**bzip2(.bz2/.tbz/.tbz2)**、**xz(.xz/.txz)**、**lzma**、**ISO 9660**（含 Joliet 名）、**`.001` 分卷**（自动拼接后按内容识别内层格式）、以及 `.z` / `.cpio` 的探测。
-- 两层容器直接穿：`.tar.gz` / `.tar.bz2` / `.tar.xz` 一次解出目录树，不用先解外层再解内层。
+- **ZIP**（stored / deflate / zip64 中央目录，zipcrypto 与 AES 加密会明确报"不支持"）、**TAR**、**gzip(.gz/.tgz)**、**bzip2(.bz2/.tbz/.tbz2)**、**xz(.xz/.txz)**、**lzma**、**Zstandard(.zst/.tzst)**、**ISO 9660**（含 Joliet 名）、**CAB**、**RAR 4.x**（只读）、**LHA/LZH**、**ar / .deb / .a**、**`.001` 分卷**（自动拼接后按内容识别内层格式）。
+- **CAB 全方法**：store、MSZIP（32 KB 预置字典的 deflate）与 LZX（含 x86 E8 还原、32 KB 帧），多文件夹、多文件切流都按 CFDATA 顺序还原；Quantum 压缩只在 1997 年几个安装包里出现过，遇到会报名字。
+- **RAR 4.x**：容器层（MAIN/FILE/ENDARC、ADD_SIZE、目录与属性）、Huffman+LZSS 解码器、VM 过滤器（E8/E8E9、Itanium、Delta、RGB、Audio）全部自研；固实与普通归档都能出正确字节（14 个 libarchive 官方样本逐一与 7-Zip 26.06 对拍）。RAR5、PPMd 成员与加密头会给出明确提示而不是静默出错。
+- **LHA/LZH**：级别 0/1/2 头、`-lh0-`（store）与 `-lh4-/-lh5-/-lh6-/-lh7-`（LZSS + 静态 Huffman，4/8/32/64 KB 窗口）都能解，扩展头（UTF 名、Unix 时间、权限）一起解析。`-lh1-/-lh2-/-lh3-/-lz5-/-lzs-/-pm2-` 这些老方法按名字报不支持。
+- **ar / .deb / .a**：GNU 长名表（`//`）与 BSD `#1/len` 名前缀都支持，`.deb` 里的 `debian-binary / control.tar.* / data.tar.*` 原样列出。
+- 两层容器直接穿：`.tar.gz` / `.tar.bz2` / `.tar.xz` / `.tar.zst` 一次解出目录树，不用先解外层再解内层。
 - 解这些格式只走**自研解码器**（`src/fmt/`），不依赖系统 DLL；`l` / `t` / `x` / `e` 四个命令与 7z 同语义，图形界面里也照样浏览、解压、测试。
-- 明确**不做**的：RAR（unRAR 许可证禁止把其代码用于其它解压器，RAR5 规范未公开）、Zstandard、CAB-LZX。界面的「7-Zip」选项页与文档都写明了"请用 7-Zip 本身打开"。
+- 仍然**不做**的：RAR5（规范未公开）、MSI / CHM / WIM / VHD 等镜像类格式、RPM、XAR。界面的「7-Zip」选项页与文档都写明了"请用 7-Zip 本身打开"。
 
 ### 🔐 加密与头部
 - **7zAES 双向**：`a -pPASSWORD` 建 AES-256 加密包，`x -pPASSWORD` 解官方建的加密包；C 版 SDK 缺这个 coder，加密/解密两侧都是自己挂进 coder 链的。
@@ -93,7 +97,7 @@
 
 ![进入子目录](docs/gui-zh-navigate.png)
 
-选项对话框照 7-Zip 分页：`系统 / 7-Zip / 文件夹 / 编辑器 / 设置 / 语言`，「7-Zip」页列出本版本能打开的扩展名与明确不支持的 RAR / Zstandard / CAB-LZX。
+选项对话框照 7-Zip 分页：`系统 / 7-Zip / 文件夹 / 编辑器 / 设置 / 语言`，「7-Zip」页列出本版本能打开的扩展名与暂不支持的 RAR5 / MSI / CHM / WIM。
 
 `帮助` 菜单里可以直接装卸资源管理器右键菜单，等价于 `7zx reg` / `7zx unreg`：
 
@@ -181,7 +185,7 @@ REF7Z=/path/to/official/7zz make test   # 带上官方 7-Zip 做交叉验证
 4. **Win9x 只做到"按约束构造 + Wine 验证"**：PE 头、导入表、无 CRT、单线程、i386 指令集都按 95 的约束构造，并在 Wine 6.0 下跑通全部功能，但手头没有 95 真机；NT 系（XP 起）才是真机主力。
 5. **多线程只在 NT 系生效**：`-mmt=N` 走 LZMA/LZMA2 线程池，Win95/98/ME 自动回落单线程（SDK 线程层用 `CreateEventW` 等 9x 只有空壳的 API）；PPMd 编码固定单线程。
 6. **ANSI 代码页限制**：无 CRT、纯 ANSI，中文文件名在非中文 Windows 上会变成 `?`；这是换体积与兼容性的代价。
-7. **不支持 RAR / ZIP / TAR 等其它格式**：只做 7z，定位是"老机器上能跑的最新 7z 引擎"，不是 7-Zip 的全格式替代。
+7. **只读格式仍在补齐**：ZIP / TAR / gz / bz2 / xz / lzma / ZSTD / ISO / CAB / RAR4 / LZH / ar 已能读写分离地打开，但 RAR5、MSI、CHM、WIM、RPM、XAR 与各类磁盘镜像尚未实现；7z 之外的格式一律只读。
 8. **`-mhe` + `-mhc` 组合的编码头固定 LZMA（dict 1 MB）**，不跟随 `-mx`。
 9. **单文件 >4 GB 理论可行但未实测**（`GetFileSize` / `SetFilePointer` 都带高 32 位参数）。
 10. **7-Zip 是 Igor Pavlov 的商标**：本项目与其无隶属关系，不提供官方支持，遇到问题请提 issue 而不是去官方论坛。

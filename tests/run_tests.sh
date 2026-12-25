@@ -517,6 +517,57 @@ if command -v split >/dev/null 2>&1; then
   fi
 fi
 
+banner "read only containers (cab / zstd / rar / lzh / ar)"
+
+# These archives are embedded so the suite stays self contained: one cabinet,
+# one Zstandard frame, one RAR 4 archive and one LHA archive.  The expected
+# digests are sha256 of the extracted files concatenated in name order.
+mkdir -p "$TMP/fx2"
+python3 - "$TMP/fx2" <<'FIXTURES'
+import base64, os, sys
+out = sys.argv[1]
+blobs = {
+"CAB": "TVNDRgAAAAD9AAAAAAAAACwAAAAAAAAAAwEBAAIAAAAiBgAAXgAAAAEAAABNAAAAAAAAAAAAbCK6WSAAaGVsbG8uYwBKAAAATQAAAAAAbCLnWSAAd2VsY29tZS5jAL1apjCXAJcAI2luY2x1ZGUgPHN0ZGlvLmg+DQoNCnZvaWQgbWFpbih2b2lkKQ0Kew0KICAgIHByaW50ZigiSGVsbG8sIHdvcmxkIVxuIik7DQp9DQojaW5jbHVkZSA8c3RkaW8uaD4NCg0Kdm9pZCBtYWluKHZvaWQpDQp7DQogICAgcHJpbnRmKCJXZWxjb21lIVxuIik7DQp9DQoNCg==",
+"LZH": "JsAtbGhkLQAAAAAAAAAAAEgi7BAABGRpclwAAFUAgVEBAOhB6QPpAyf4LWxoZC0AAAAAAAAAAABIIuwQAAVkaXIyXAAAVQCBUQEA7UHpA+kDOHwtbGhkLQAAAAAAAAAAAUgj7BAAFmRpcjJcc3ltbGluazF8Li5cZmlsZTEAAFUAAqMCAO2h6QPpAzh+LWxoZC0AAAAAAAAAAAFII+wQABZkaXIyXHN5bWxpbmsyfC4uXGZpbGUyAABVAAKjAgDtoekD6QMnvS1saDUtIgAAADwAAAAASCLsIAAFZmlsZTGk51UAgVEBAKSB6QPpAwAYQm5pxeP6AdNaHeZFDCwFqB8joQCPnlEMO3WmtzkFK/UnQS1saDUtIgAAAE4AAAAASCLsIAAFZmlsZTLVFVUAgVEBALaB6QPpAwAYQm5px2P6AdOaHOZFDCwFqN8LoQCPHlEMO3WmtzkFK/0A",
+"RAR": "UmFyIRoHAM+QcwAADQAAAAAAAACWn3QgkEMAEAAAABAAAAAC8RLWl2xhEj8UMBAAIAAAAHRlc3RkaXJcdGVzdC50eHTwv1PhC3VhEj/Dmn91YRI/w5p/dGVzdCB0ZXh0IGZpbGUNCkOCdCCQOwAQAAAAEAAAAALxEtaXbGESPxQwCAAgAAAAdGVzdC50eHSwv1PhC2NhEj/jnQZsYRI/U+ELdGVzdCB0ZXh0IGZpbGUNCo7NdCCQQwC5AQAAuQEAAAI311xbx2ESPxQwEAAgAAAAdGVzdHNob3J0Y3V0Lmxua/D/43kXuGESP7MCBF1MFz+yiYlMAAAAARQCAAAAAADAAAAAAAAARpsAAAAgAAAAY72qb8FdzAHTPjqDwV3MAVP/0XnBXcwBEAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAQgBAADIAEAAAABI/bYEgAHRlc3QudHh0AAAoAAMABADvvhI/ZIESP22BFAAAAHQAZQBzAHQALgB0AHgAdAAAABgAAABfAAAAHAAAAAEAAAAcAAAALQAAAAAAAABeAAAAEQAAAAMAAABbsOEkEAAAAABDOlxEb2N1bWVudHMgYW5kIFNldHRpbmdzXG93bmVyXERlc2t0b3BcdGVzdC50eHQAAAoALgBcAHQAZQBzAHQALgB0AHgAdAAnAEMAOgBcAEQAbwBjAHUAbQBlAG4AdABzACAAYQBuAGQAIABTAGUAdAB0AGkAbgBnAHMAXABvAHcAbgBlAHIAXABEAGUAcwBrAHQAbwBwAGAAAAADAACgWAAAAAAAAAB3aW54cC1kZXYAAAAAAAAA/B5Q+DAd5E277Sy5lcJZObTdVqGzyeARntQIACcOGcX8HlD4MB3kTbvtLLmVwlk5tN1WobPJ4BGe1AgAJw4ZxQAAAADFAXTgkDoAAAAAAAAAAAACAAAAAHVhEj8UMAcAEAAAAHRlc3RkaXLw/8Oaf3FhEj+TUXyBThc/WEEWKqx04JA/AAAAAAAAAAAAAgAAAAB5YRI/FDAMABAAAAB0ZXN0ZW1wdHlkaXKw/wPNYnlhEj8DzWKmThc/rRcyxD17AEAHAA==",
+"ZST": "KLUv/SQs5QAAsDd6eCB6c3RhbmRhcmQgcGF5bG9hZAoBAFKZTTJGpWQ=",
+}
+for k, v in blobs.items():
+    open(os.path.join(out, "b." + k.lower()), "wb").write(base64.b64decode(v))
+FIXTURES
+
+check_container() {
+  name=$1 expect=$2
+  "$Z7X" l "$TMP/fx2/b.$name" >/dev/null 2>&1 &&
+    ok "list b.$name" || { bad "list b.$name"; return; }
+  rm -rf "$TMP/xc"; mkdir -p "$TMP/xc"
+  ( cd "$TMP/xc" && "$Z7X" x "../fx2/b.$name" >/dev/null 2>&1 ) ||
+    { bad "extract b.$name"; return; }
+  got=$(cd "$TMP/xc" && find . -type f | sort | while read -r p; do cat "$p"; done | sha256sum | cut -d' ' -f1)
+  [ "$got" = "$expect" ] && ok "extract b.$name byte for byte" || bad "extract b.$name ($got)"
+}
+
+check_container cab 0187d1e1e7e6c849a7001f328e79dad05e1861501c45529f0380f2a4b9c01888
+check_container lzh 6d7e4848dd49a85c03214c3642513f8faf9aafc350772627762555df79016b43
+check_container rar 6ec9d51a2245725016cd9afe1b61517c11707601eee9732e856263c0f2ffcbdf
+check_container zst 5da36bd7c4c6987eb1f78f44a2e85e3bf0f938dc7901ec9dcf283802add410eb
+
+# ar (also what .deb and .a files are)
+printf 'ar member one\n' > "$TMP/fx2/one.txt"
+printf 'ar member two\n' > "$TMP/fx2/two.txt"
+if command -v ar >/dev/null 2>&1; then
+  ( cd "$TMP/fx2" && ar rc b.ar one.txt two.txt ) >/dev/null 2>&1
+  "$Z7X" l "$TMP/fx2/b.ar" >/dev/null 2>&1 && ok "list b.ar" || bad "list b.ar"
+  rm -rf "$TMP/xa"; mkdir -p "$TMP/xa"
+  if ( cd "$TMP/xa" && "$Z7X" x "../fx2/b.ar" >/dev/null 2>&1 ) &&
+     cmp -s "$TMP/fx2/one.txt" "$TMP/xa/one.txt" &&
+     cmp -s "$TMP/fx2/two.txt" "$TMP/xa/two.txt"; then
+    ok "extract b.ar byte for byte"
+  else
+    bad "extract b.ar byte for byte"
+  fi
+fi
+
 banner "summary"
 printf '  %d passed, %d failed (archive size %s bytes, payload %s bytes)\n' \
   "$PASS" "$FAIL" "$(wc -c < "$TMP/s.7z")" "$DATA_SIZE"

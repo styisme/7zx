@@ -10,3 +10,6 @@ build/__pycache__/
 *.7z
 *.7z.0*
 !tests/fixtures/*.7z
+
+# scratch space for sample downloads / one-off comparisons
+.work/

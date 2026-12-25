@@ -130,6 +130,11 @@ const char *xf_format_name(int fmt)
     case XF_XZ:   return "xz";
     case XF_LZMA: return "lzma";
     case XF_ISO:  return "ISO";
+    case XF_CAB:  return "CAB";
+    case XF_ZSTD: return "ZSTD";
+    case XF_RAR:  return "RAR";
+    case XF_LZH:  return "LZH";
+    case XF_AR:   return "ar";
     case XF_SPLIT:return "split";
     default:      return "7z";
   }
@@ -161,9 +166,35 @@ static int sniff(const char *path)
   if (got >= 262 && b[257] == 'u' && b[258] == 's' && b[259] == 't' &&
       b[260] == 'a' && b[261] == 'r')
     return XF_TAR;
-  if (got >= 0x8006 && b[0x8001] == 'C' && b[0x8002] == 'D' &&
-      b[0x8003] == '0' && b[0x8004] == '0' && b[0x8005] == '1')
-    return XF_ISO;
+  if (got >= 4 && b[0] == 'M' && b[1] == 'S' && b[2] == 'C' && b[3] == 'F')
+    return XF_CAB;
+  if (got >= 4 && b[0] == 0x28 && b[1] == 0xB5 && b[2] == 0x2F && b[3] == 0xFD)
+    return XF_ZSTD;
+  if (got >= 7 && b[0] == 'R' && b[1] == 'a' && b[2] == 'r' && b[3] == '!' &&
+      b[4] == 0x1A && b[5] == 0x07)
+    return XF_RAR;
+  if (got >= 8 && b[0] == '!' && b[1] == '<' && b[2] == 'a' && b[3] == 'r' &&
+      b[4] == 'c' && b[5] == 'h' && b[6] == '>' && b[7] == '\n')
+    return XF_AR;
+  /* LHA: a record length followed by "-lh.." or "-lz.." */
+  if (got >= 9 && b[2] == '-' && (b[3] == 'l' || b[3] == 'z')) return XF_LZH;
+  if (got >= 9 && (b[0] & 0x80) && b[2] == '-' && (b[3] == 'l' || b[3] == 'z'))
+    return XF_LZH;
+  if (got >= 9 && (b[0] & 0x80) && b[3] == '-' && (b[4] == 'l' || b[4] == 'z'))
+    return XF_LZH;
+  if (got >= 16) {
+    /* the ISO9660 primary volume descriptor sits at offset 0x8000 */
+    ZxFile g;
+    U8 v[7];
+    if (zx_open_read(&g, path)) {
+      int ok = 0;
+      if (zx_seek(&g, 0x8000) && zx_read(&g, v, 7) == 7 &&
+          v[1] == 'C' && v[2] == 'D' && v[3] == '0' && v[4] == '0' && v[5] == '1')
+        ok = 1;
+      zx_close(&g);
+      if (ok) return XF_ISO;
+    }
+  }
 
   /* signature-less / ambiguous: go by name */
   if (ext_is(path, ".zip") || ext_is(path, ".jar") || ext_is(path, ".xpi") ||
@@ -176,6 +207,12 @@ static int sniff(const char *path)
   if (ext_is(path, ".xz") || ext_is(path, ".txz")) return XF_XZ;
   if (ext_is(path, ".lzma")) return XF_LZMA;
   if (ext_is(path, ".iso")) return XF_ISO;
+  if (ext_is(path, ".cab")) return XF_CAB;
+  if (ext_is(path, ".zst") || ext_is(path, ".tzst")) return XF_ZSTD;
+  if (ext_is(path, ".rar")) return XF_RAR;
+  if (ext_is(path, ".lzh") || ext_is(path, ".lha")) return XF_LZH;
+  if (ext_is(path, ".ar") || ext_is(path, ".deb") || ext_is(path, ".a") ||
+      ext_is(path, ".udeb")) return XF_AR;
   fmt = (got >= 1 && (b[0] < 0xE1)) ? XF_LZMA : XF_NONE;
   return fmt;
 }
@@ -481,10 +518,13 @@ static void single_name_from(XArc *a)
     tmp[n - 4 > 0 ? n - 4 : 0] = 0;
     zx_strcat(tmp, sizeof(tmp), ".tar");
   }
-  else if (ext_is(tmp, ".txz")) { tmp[n - 4] = 0; zx_strcat(tmp, sizeof(tmp), ".tar"); }
+  else if (ext_is(tmp, ".txz") || ext_is(tmp, ".tzst")) {
+    tmp[n - 4] = 0;
+    zx_strcat(tmp, sizeof(tmp), ".tar");
+  }
   else {
     static const char *const drop[] = { ".bzip2", ".lzma", ".bz2", ".gzip",
-                                        ".gz", ".xz", ".z" };
+                                        ".gz", ".xz", ".zst", ".z" };
     unsigned i;
     for (i = 0; i < sizeof(drop) / sizeof(drop[0]); i++) {
       size_t dl = s_len(drop[i]);
@@ -499,7 +539,8 @@ static int single_decode(XArc *a, XSink *sink)
   U64 out = 0;
   int rc;
   if (!zx_seek(&a->f, a->data_off)) return 2;
-  if (a->fmt == XF_GZ) rc = gz_decode(a, &a->f, a->data_off, sink, &out);
+  if (a->fmt == XF_ZSTD) rc = xf_zstd_decode(a, sink, &out);
+  else if (a->fmt == XF_GZ) rc = gz_decode(a, &a->f, a->data_off, sink, &out);
   else if (a->fmt == XF_XZ) rc = xz_decode(a, &a->f, a->data_off, sink, &out);
   else rc = lzma_decode(a, &a->f, a->data_off, sink, &out);
   if (rc == 0 && a->n) a->ent[0].size = out;
@@ -566,9 +607,14 @@ XArc *xf_open(const char *path, const char *password)
     case XF_ZIP: if (xf_zip_open(a) != 0) { if (!a->err[0]) xf_set_error(a, "bad zip directory"); } break;
     case XF_TAR: if (xf_tar_open(a) != 0) { if (!a->err[0]) xf_set_error(a, "bad tar header"); } break;
     case XF_ISO: if (xf_iso_open(a) != 0) { if (!a->err[0]) xf_set_error(a, "bad ISO9660 image"); } break;
+    case XF_CAB: if (xf_cab_open(a) != 0) { if (!a->err[0]) xf_set_error(a, "bad cabinet"); } break;
+    case XF_RAR: if (xf_rar_open(a) != 0) { if (!a->err[0]) xf_set_error(a, "bad RAR archive"); } break;
+    case XF_LZH: if (xf_lzh_open(a) != 0) { if (!a->err[0]) xf_set_error(a, "bad LHA archive"); } break;
+    case XF_AR: if (xf_ar_open(a) != 0) { if (!a->err[0]) xf_set_error(a, "bad ar archive"); } break;
     case XF_GZ:
     case XF_BZ2:
     case XF_XZ:
+    case XF_ZSTD:
     case XF_LZMA:
     default:
       a->data_off = 0;
@@ -617,7 +663,8 @@ static XArc *unwrap_to_tar(XArc *a)
   zx_memset(&plain, 0, sizeof(plain));
   plain.h = tf;
   plain.write = xf_file_sink_write;
-  if (a->fmt == XF_GZ) rc = gz_decode(a, &a->f, a->data_off, &plain, NULL);
+  if (a->fmt == XF_ZSTD) rc = xf_zstd_decode(a, &plain, NULL);
+  else if (a->fmt == XF_GZ) rc = gz_decode(a, &a->f, a->data_off, &plain, NULL);
   else if (a->fmt == XF_XZ) rc = xz_decode(a, &a->f, a->data_off, &plain, NULL);
   else if (a->fmt == XF_BZ2) rc = xf_bz2_extract(a, &plain, 0);
   else rc = lzma_decode(a, &a->f, a->data_off, &plain, NULL);
@@ -646,7 +693,7 @@ int xf_extract(XArc *a, XSink *sink, char **masks, unsigned n_masks)
   if (sink) sink->owner = a;
 
   /* tar.gz & friends */
-  if ((a->fmt == XF_GZ || a->fmt == XF_BZ2 || a->fmt == XF_XZ) &&
+  if ((a->fmt == XF_GZ || a->fmt == XF_BZ2 || a->fmt == XF_XZ || a->fmt == XF_ZSTD) &&
       a->n == 1 && s_len(a->inner_name) > 4 &&
       zx_streq_no_case((const char *)a->inner_name + s_len(a->inner_name) - 4, ".tar")) {
     XArc *inner = unwrap_to_tar(a);
@@ -655,6 +702,10 @@ int xf_extract(XArc *a, XSink *sink, char **masks, unsigned n_masks)
     xf_close(inner);
     return rc;
   }
+
+  /* formats whose folders hold several files must be decoded in one pass */
+  if (a->fmt == XF_CAB) return xf_cab_extract_all(a, sink, masks, n_masks);
+  if (a->fmt == XF_RAR) return xf_rar_extract_all(a, sink, masks, n_masks);
 
   for (i = 0; i < a->n; i++) {
     const XEntry *e = &a->ent[i];
@@ -668,6 +719,8 @@ int xf_extract(XArc *a, XSink *sink, char **masks, unsigned n_masks)
       case XF_TAR:  r = xf_tar_extract(a, sink, i); break;
       case XF_ISO:  r = xf_iso_extract(a, sink, i); break;
       case XF_BZ2:  r = xf_bz2_extract(a, sink, i); break;
+      case XF_LZH:  r = xf_lzh_extract(a, sink, i); break;
+      case XF_AR:   r = xf_ar_extract(a, sink, i); break;
       default:      r = single_decode(a, sink); break;
     }
     if (sink->close) sink->close(sink->h, r == 0);

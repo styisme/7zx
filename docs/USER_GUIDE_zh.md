@@ -158,7 +158,16 @@ type big.bin | 7zx a out.7z -si=big.bin
 7zx x  backup.7z.001 -oD:\restore   :: 分卷
 ```
 
-建包仍然只有 7z 一种格式（`a` / `u` / `d` / `rn` 只认 7z）。**RAR、Zstandard、CAB-LZX 明确不支持**，请用 7-Zip 本身打开。
+建包仍然只有 7z 一种格式（`a` / `u` / `d` / `rn` 只认 7z）。只读打开的范围这次扩到了：**ZIP、TAR、gz、bz2、xz、lzma、Zstandard、ISO、CAB（store/MSZIP/LZX）、RAR 4.x、LHA/LZH、ar/.deb** 与 `.001` 分卷。
+
+```bat
+7zx l  setup.cab                    :: CAB 目录
+7zx x  old.rar   -oD:\old           :: RAR 4.x 解包
+7zx x  pkg.deb   -oD:\pkg           :: deb 里的成员
+7zx t  log.txt.zst                  :: Zstandard 校验
+```
+
+**RAR5、MSI、CHM、WIM、RPM、XAR 与各类磁盘镜像仍未实现**，这些请用 7-Zip 本身打开。RAR 里用 PPMd 压缩的成员、加密头（`-hp`）会给明确提示而不是静默出错。
 
 ## 4. 资源管理器右键菜单
 

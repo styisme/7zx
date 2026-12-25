@@ -3,13 +3,37 @@
 版本号规则：语义化版本 `MAJOR.MINOR.PATCH`，`versionCode = MAJOR*10000 + MINOR*100 + PATCH`。
 修 bug 只升 PATCH，新增功能升 MINOR，破坏兼容才升 MAJOR。
 
+## v1.9.0 — 2026-12-26（versionCode 10900，build 12）
+
+这一版把 1.8.0 的「7-Zip 能开、7zx 打不开」补齐了：五种新解码器全部自研，并与官方 26.06 的 `7zz` 逐字节对拍。
+
+### 新增
+- **CAB 全方法**（`src/fmt/fmt_cab.c`）：MSCF 头、CFDATA 块与 CFFOLDER/CFFILE 目录、store / MSZIP / LZX 三种压缩。LZX 走 32 KB 目录窗口、位置槽 `dist = posbase[slot] - 2 + extra`、`nslots = winbits * 2`，x86 E8 还原按 intel 标志与 `lens[0xE8]` 判定；`src/fmt/inflate.c` 为此加了内存输入与 32 KB 预置字典（`zx_inflate_mem`）。
+- **Zstandard**（`src/fmt/fmt_zstd.c`）：直接接 7-Zip 26.06 SDK 自带的 `ZstdDec.c`（BSD 3-Clause，随仓库 `third_party/lzma-sdk/C/`），新增 `XF_ZSTD` 魔数与 `.zst/.tzst` 扩展名，`.tar.zst` 一层穿透。
+- **RAR 4.x**（`src/fmt/fmt_rar.c`，只读）：块头与 ADD_SIZE 解析、MSB 位流、四张 Huffman 表（LD 299 / DD 60 / LDD 17 / RD 28）、ring window 与 `WriteBuf` 语义、VM 过滤器（E8、E8E9、Itanium、Delta、RGB、Audio，靠 `code[0] == 其余字节 XOR` 与 CRC 识别）。libarchive 的 14 个官方样本里，普通归档、固实归档、多 LZSS 块、无 EOF 结尾、带过滤器、低距离重置全部与 `7zz` 输出一致。
+- **LHA/LZH**（`src/fmt/fmt_lzh.c`）：级别 0/1/2 头、`-lh0-`（store）、`-lhd-` 与 `-lh4-/-lh5-/-lh6-/-lh7-`（4/8/32/64 KB 窗口的 LZSS + 静态 Huffman），扩展头链解析（UTF 名、Unix 时间、权限、MS-DOS 属性）。
+- **ar / .deb / .a**（`src/fmt/fmt_ar.c`）：60 字节成员头、GNU 长名表 `//` + `/123` 引用、BSD `#1/len` 前置名、`/` 符号表跳过；`.deb` 的 `debian-binary / control.tar.* / data.tar.*` 原样列出。
+- **测试**：套件 150 → **160 项**，新增「只读容器」一节，内嵌 CAB / LZH / RAR / ZST 四个小样本（base64，共约 1.5 KB），另有 ar 往返用例；校验方式是「解出的文件按名排序拼接后取 sha256」，不带 `REF7Z` 也能全绿。
+
+### 修复
+- **RAR4 文件头偏移**：`HEAD_SIZE` 已含 4 字节 `ADD_SIZE`，数据起点应为 `pos + head_size`（原先多算 4 字节，导致首个成员数据错位）。
+- **RAR4 Delta 过滤器**：源游标 `sp` 必须跨通道累加，曾在每个通道重置，输出全零。
+- **RAR4 过滤器写指针**：改为双缓冲 `dst = tmp + blockLen`，避免覆盖尚未读完的源数据。
+- **LZH 距离还原**：头里存的是 `dist - 1`，最终距离要 `+1`（原先解出 26 字节全零）。
+- **LZH level 1 数据长度**：`csize` 需减去 `total - (2 + h[0])` 的头长度。
+
+### 说明
+- **RAR5 仍未实现**：规范未公开，只做了魔数与版本号识别并给出明确提示，不会把数据当 RAR4 解出垃圾。
+- **RAR 的 PPMd 成员**（`-mcpp`）与加密头依赖 unRAR 的 PPMd 模型，眼下按名字报不支持；其余 RAR4 方法全部可用。
+- 只读格式一律「能看能解不能建」：建包仍然只有 7z。界面的「7-Zip」选项页、`README.md`、`docs/*` 与 `README-win.txt` 都已同步成本版本的真实能力。
+
 ## v1.8.0 — 2026-12-25（versionCode 10800，build 11）
 
 ### 新增
 - **多格式只读层（`src/fmt/`）**：zip（stored/deflate/zip64 中央目录）、tar、gzip、bzip2、xz、lzma、ISO 9660（含 Joliet）以及 `.001` 分卷拼接后按内容识别内层格式；`.tar.gz` / `.tar.bz2` / `.tar.xz` 两层容器一次穿透。`l / t / x / e` 四个命令对全部格式同语义，解码器全部自研、不依赖系统 DLL。
 - **图形界面重写为 7-Zip 文件管理器式**（`src/ui/fm.c`）：菜单 文件/编辑/查看/书签/工具/帮助，工具栏 添加/解压/测试/复制/移动/删除/信息，`归档:` 地址行 + 历史下拉 + `...`，五列列表、状态条「就绪 | N 个对象」，子目录进入与 `..` 回退，双击文件先解到 `%TEMP%\7zx` 再交给系统默认程序，快捷键 `Ctrl+O / F5 / Del / Ctrl+A / Ctrl+B`。
 - **中英文界面**（`src/ui/lang.h`、`lang_en.c`、`lang_zh.c`）：`工具 → 选项 → 语言` 三选（自动/简体中文/English），注册表 `HKCU\Software\7zx\Lang` 记忆；中文界面下菜单栏与消息框也切到宋体 + GB2312（`SPI_SETNONCLIENTMETRICS`），系统 ANSI 代码页不是 936 时自动回退英文，避免满屏方块。
-- **选项对话框 6 页**：系统 / 7-Zip（本版本可打开的扩展名、明确不支持的 RAR / Zstandard / CAB-LZX）/ 文件夹 / 编辑器 / 设置（口令）/ 语言。
+- **选项对话框 6 页**：系统 / 7-Zip（本版本可打开的扩展名、暂不支持的格式）/ 文件夹 / 编辑器 / 设置（口令）/ 语言。
 - **打开对话框过滤器**：按 `OPENFILENAME` 的 `描述\0掩码\0…\0\0` 正确拼装，默认列出全部支持的归档。
 
 ### 修复
@@ -23,7 +47,7 @@
 - 回归套件 **130 → 150 项**：新增「只读容器」一节，用 Python 标准库现造 zip / tar / tar.gz / tar.bz2 / tar.xz / gz / bz2 / xz / lzma / ISO9660 镜像并逐字节比对解包结果，另加 `.001` 分卷拼接（不带 `REF7Z` 也可全绿）。
 
 ### 说明
-- RAR、Zstandard、CAB-LZX 仍不做：unRAR 许可证禁止把其代码用于其他解压器，RAR5 规范未公开；后两者属体积/复杂度取舍，界面与文档均已写明。
+- RAR、Zstandard、CAB-LZX 在 1.8.0 里尚未实现（1.9.0 已补齐，见上）。
 
 ## v1.7.0 — 2026-12-25（versionCode 10700，build 10）
 

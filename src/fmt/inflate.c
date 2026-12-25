@@ -9,6 +9,8 @@
 
 typedef struct {
   ZxFile *f;
+  const U8 *mem;               /* memory source (MSZIP in a CAB block) */
+  U32     memLen, memPos;
   U8      buf[1 << 16];
   size_t  len, pos;
   U32     bitbuf;
@@ -32,6 +34,12 @@ typedef struct {
 
 static int next_byte(Bits *b, U8 *out)
 {
+  if (b->mem) {
+    if (b->memPos >= b->memLen) { b->eof = 1; return 0; }
+    *out = b->mem[b->memPos++];
+    b->fed++;
+    return 1;
+  }
   if (b->prePos < b->preLen) { *out = b->pre[b->prePos++]; return 1; }
   if (b->pos >= b->len) {
     b->pos = 0;
@@ -241,6 +249,73 @@ static int dynamic_blocks(Bits *b, Out *o)
   if (huff_build(&lencode, lengths, (int)nlen) != 0) return 2;
   if (huff_build(&distcode, lengths + nlen, (int)ndist) != 0) return 2;
   rc = codes(b, o, &lencode, &distcode);
+  return rc;
+}
+
+/* the shared block loop: 0 ok, 1 truncated, 2 bad, 3 sink refused */
+static int inflate_loop(Bits *b, Out *o)
+{
+  int last = 0, rc = 0;
+  while (!last) {
+    U32 v, type;
+    if (!getbits(b, 1, &v)) { rc = 1; break; }
+    last = (int)v;
+    if (!getbits(b, 2, &v)) { rc = 1; break; }
+    type = v;
+    if (type == 0) {                                  /* stored */
+      U32 len, nlen;
+      b->bitbuf >>= (b->bitcnt & 7);
+      b->bitcnt -= (b->bitcnt & 7);
+      if (!getbits(b, 16, &len) || !getbits(b, 16, &nlen)) { rc = 1; break; }
+      if ((len ^ 0xFFFFu) != nlen) { rc = 2; break; }
+      while (len--) {
+        U32 c;
+        if (!getbits(b, 8, &c)) { rc = 1; break; }
+        if (!put_byte(o, (U8)c)) { rc = 3; break; }
+      }
+      if (rc) break;
+    } else if (type == 1) {
+      rc = fixed_blocks(b, o);
+      if (rc) break;
+    } else if (type == 2) {
+      rc = dynamic_blocks(b, o);
+      if (rc) break;
+    } else {
+      rc = 2;
+      break;
+    }
+  }
+  flush_out(o);
+  return rc;
+}
+
+/* MSZIP: one deflate stream per CFDATA block, the 32 KB history of the
+ * previous blocks acts as the preset dictionary.  Input is in memory. */
+int zx_inflate_mem(const U8 *in, U32 inLen, InfSink s, void *h,
+                   U64 *produced, U32 *used, const U8 *dict, U32 dictLen)
+{
+  Bits b;
+  Out o;
+  int rc;
+
+  zx_memset(&b, 0, sizeof(b));
+  zx_memset(&o, 0, sizeof(o));
+  b.mem = in;
+  b.memLen = inLen;
+  o.s = s;
+  o.h = h;
+  if (dict && dictLen) {
+    if (dictLen > 32768) { dict += dictLen - 32768; dictLen = 32768; }
+    zx_memcpy(o.win, dict, dictLen);
+    o.wpos = dictLen;
+  }
+  rc = inflate_loop(&b, &o);
+  if (o.err) rc = 3;
+  if (produced) *produced = o.produced;
+  if (used) {
+    U32 left = (U32)(b.bitcnt / 8);
+    *used = b.memPos >= left ? b.memPos - left : 0;
+  }
   return rc;
 }
 

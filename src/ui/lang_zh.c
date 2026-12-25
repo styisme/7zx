@@ -54,10 +54,10 @@ const char *const z7x_lang_zh[S_COUNT] = {
   "应用",
   "7zx 是一个自包含的 7-Zip 引擎移植版。它只在一个文件夹里运行，"
   "不安装服务、驱动或后台 DLL。",
-  "只读支持：7z、zip、tar、gzip、bzip2、xz、lzma、ISO 以及 .001 分卷。"
+  "只读支持：7z、zip、tar、gzip、bzip2、xz、lzma、Zstandard、ISO、"
+  "CAB（store/MSZIP/LZX）、RAR 4.x、LHA/LZH、ar/.deb 以及 .001 分卷。"
   "创建归档时使用 7z 格式。\r\n"
-  "不含 RAR 与 Zstandard：unRAR 许可证禁止把它的代码用于其他解压器，"
-  "而 RAR5 格式并未公开。",
+  "未包含 RAR5（规范未公开）与 MSI、CHM、WIM、RPM、XAR 等格式。",
   "解压默认写在该归档旁边的同名文件夹里；执行时也可以另选文件夹。",
   "双击文件会先解压到 %TEMP%，再用系统为该类型登记的程序打开。",
   "下一次操作使用的密码（留空表示不使用）：",
@@ -68,7 +68,7 @@ const char *const z7x_lang_zh[S_COUNT] = {
   "English",
   "与 7zx 关联的文件类型：",
   "引擎：7-Zip 26.06",
-  "RAR、Zstandard (zst) 与 CAB-LZX 归档请用 7-Zip 本身打开，本版本不含这些解码器。",
+  "上面列出的格式都能直接打开；RAR5、MSI、CHM、WIM、RPM、XAR 请用 7-Zip 本身打开。",
   "切换语言后窗口会重建。",
 
   "关于 7zx",

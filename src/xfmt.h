@@ -20,6 +20,11 @@ enum {
   XF_XZ,
   XF_LZMA,
   XF_ISO,
+  XF_CAB,
+  XF_ZSTD,
+  XF_RAR,
+  XF_LZH,
+  XF_AR,
   XF_SPLIT      /* .001: the parts are concatenated first */
 };
 
@@ -74,6 +79,15 @@ int xf_tar_open(XArc *a);
 int xf_tar_extract(XArc *a, XSink *sink, unsigned idx);
 int xf_bz2_extract(XArc *a, XSink *sink, unsigned idx);
 int xf_iso_open(XArc *a);
+int xf_cab_open(XArc *a);
+int xf_zstd_decode(XArc *a, XSink *sink, U64 *outp);
+int xf_rar_open(XArc *a);
+int xf_lzh_open(XArc *a);
+int xf_ar_open(XArc *a);
+int xf_ar_extract(XArc *a, XSink *sink, unsigned idx);
+int xf_lzh_extract(XArc *a, XSink *sink, unsigned idx);
+int xf_rar_extract_all(XArc *a, XSink *sink, char **masks, unsigned n_masks);
+int xf_cab_extract_all(XArc *a, XSink *sink, char **masks, unsigned n_masks);
 int xf_iso_extract(XArc *a, XSink *sink, unsigned idx);
 /* copy a byte range of the container out through the sink */
 int xf_stream_copy(XArc *a, U64 off, U64 n, XSink *sink);
@@ -84,6 +98,10 @@ typedef int (*InfSink)(void *h, const U8 *data, size_t n);
 /* returns 0 ok, 1 truncated, 2 bad data */
 int zx_inflate_raw(ZxFile *f, InfSink s, void *h,
                    U64 *produced, U64 *consumed, const U8 *pre, size_t preLen);
+/* the same inflate over a memory buffer, with a 32 KB preset dictionary
+ * (MSZIP blocks inside a cabinet).  returns 0 ok, 1 truncated, 2 bad, 3 sink */
+int zx_inflate_mem(const U8 *in, U32 inLen, InfSink s, void *h,
+                   U64 *produced, U32 *used, const U8 *dict, U32 dictLen);
 
 /* shared helpers for the backends */
 void xf_set_error(XArc *a, const char *msg);

@@ -34,8 +34,8 @@ APP_CORE := src/util.c src/create.c src/extract.c src/update.c src/aes7z.c src/m
 # read-only support for containers other than 7z (zip, tar, gzip, bzip2, xz,
 # lzma, ISO9660) plus the shared inflate used by zip and gzip
 XFMT_CORE := src/aligned.c src/xfmt.c src/xfmt_cli.c src/fmt/inflate.c src/fmt/fmt_zip.c \
-             src/fmt/fmt_tar.c src/fmt/fmt_bz2.c src/fmt/fmt_iso.c
-XFMT_SDK  := $(SDK)/XzDec.c $(SDK)/XzIn.c $(SDK)/Xz.c $(SDK)/XzCrc64.c $(SDK)/XzCrc64Opt.c
+             src/fmt/fmt_tar.c src/fmt/fmt_bz2.c src/fmt/fmt_iso.c src/fmt/fmt_cab.c src/fmt/fmt_zstd.c src/fmt/fmt_rar.c src/fmt/fmt_lzh.c src/fmt/fmt_ar.c
+XFMT_SDK  := $(SDK)/ZstdDec.c $(SDK)/Xxh64.c $(SDK)/XzDec.c $(SDK)/XzIn.c $(SDK)/Xz.c $(SDK)/XzCrc64.c $(SDK)/XzCrc64Opt.c
 
 COMMON_DEFS := -DZ7_ST -DNDEBUG -DZ7_PPMD_SUPPORT
 SDK_INC     := -I$(SDK) -Isrc
