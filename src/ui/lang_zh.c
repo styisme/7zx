@@ -55,7 +55,7 @@ const char *const z7x_lang_zh[S_COUNT] = {
   "7zx 是一个自包含的 7-Zip 引擎移植版。它只在一个文件夹里运行，"
   "不安装服务、驱动或后台 DLL。",
   "只读支持：7z、zip、tar、gzip、bzip2、xz、lzma、Zstandard、ISO、"
-  "CAB（store/MSZIP/LZX）、RAR 4.x、LHA/LZH、ar/.deb 以及 .001 分卷。"
+  "CAB（store/MSZIP/LZX）、RAR 4.x、LHA/LZH、ar/.deb、cpio、.Z 以及 .001 分卷。"
   "创建归档时使用 7z 格式。\r\n"
   "未包含 RAR5（规范未公开）与 MSI、CHM、WIM、RPM、XAR 等格式。",
   "解压默认写在该归档旁边的同名文件夹里；执行时也可以另选文件夹。",

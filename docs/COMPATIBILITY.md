@@ -170,7 +170,7 @@ wine dist/7zx.exe a w.7z data && /path/to/7zz t w.7z            # 官方 7-Zip �
 | 路径 > 260 字节 | 支持（NT 系） | ≥248 字符时自动 `\\?\` 绝对化 + 前缀；Win9x 无该前缀，保持 260 上限 |
 | GUI 多选 / 批量 | 支持（1.7.0） | `LBS_EXTENDEDSEL`；Extract 只解选中、Delete 删选中 |
 | 只读格式 zip/tar/gz/bz2/xz/lzma/iso/.001 | 支持（1.8.0） | `src/fmt/`，自研解码器，Win95 上同样可用 |
-| 只读格式 CAB(store/MSZIP/LZX)、Zstandard、RAR 4.x、LHA/LZH、ar/.deb | 支持（1.9.0） | `src/fmt/fmt_cab.c` / `fmt_zstd.c` / `fmt_rar.c` / `fmt_lzh.c` / `fmt_ar.c`，无 CRT、无外部 DLL，Win95 上同一份代码 |
+| 只读格式 CAB(store/MSZIP/LZX)、Zstandard、RAR 4.x、LHA/LZH、ar/.deb、cpio、.Z | 支持（1.9.0 / 1.10.0） | `src/fmt/fmt_cab.c` / `fmt_zstd.c` / `fmt_rar.c` / `fmt_lzh.c` / `fmt_ar.c`，无 CRT、无外部 DLL，Win95 上同一份代码 |
 | RAR5、MSI、CHM、WIM、RPM、XAR、VHD/VMDK/QCOW 镜像 | 不支持 | RAR5 规范未公开；其余为体积与优先级取舍 |
 | GUI 7-Zip 文件管理器式界面 + 中英文 | 支持（1.8.0） | `src/ui/fm.c` + `lang_*.c`；中文需代码页 936 |
 | GUI 拖出到资源管理器 | 支持（1.7.0） | 自写 `IDataObject`(CF_HDROP)+`IDropSource`，`src/ui/dragout.c`，导入 ole32（Win95 自带） |

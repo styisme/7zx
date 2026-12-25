@@ -25,6 +25,8 @@ enum {
   XF_RAR,
   XF_LZH,
   XF_AR,
+  XF_CPIO,
+  XF_ZCMP,      /* .Z, Unix compress */
   XF_SPLIT      /* .001: the parts are concatenated first */
 };
 
@@ -86,6 +88,9 @@ int xf_lzh_open(XArc *a);
 int xf_ar_open(XArc *a);
 int xf_ar_extract(XArc *a, XSink *sink, unsigned idx);
 int xf_lzh_extract(XArc *a, XSink *sink, unsigned idx);
+int xf_cpio_open(XArc *a);
+int xf_cpio_extract(XArc *a, XSink *sink, unsigned idx);
+int xf_zcmp_extract(XArc *a, XSink *sink, unsigned idx);
 int xf_rar_extract_all(XArc *a, XSink *sink, char **masks, unsigned n_masks);
 int xf_cab_extract_all(XArc *a, XSink *sink, char **masks, unsigned n_masks);
 int xf_iso_extract(XArc *a, XSink *sink, unsigned idx);

@@ -2,8 +2,8 @@
 #include <winver.h>
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 1,9,0,12
- PRODUCTVERSION 1,9,0,12
+ FILEVERSION 1,10,0,13
+ PRODUCTVERSION 1,10,0,13
  FILEFLAGSMASK 0x3fL
  FILEFLAGS 0x0L
  FILEOS 0x40004L
@@ -16,12 +16,12 @@ BEGIN
     BEGIN
       VALUE "CompanyName", "7zx project\0"
       VALUE "FileDescription", "7zx - 7-Zip compatible archiver (Win95..Win11)\0"
-      VALUE "FileVersion", "1.9.0.12\0"
+      VALUE "FileVersion", "1.10.0.13\0"
       VALUE "InternalName", "7zx\0"
       VALUE "LegalCopyright", "LZMA SDK: public domain; 7zx glue: MIT\0"
       VALUE "OriginalFilename", "7zx.exe\0"
       VALUE "ProductName", "7zx\0"
-      VALUE "ProductVersion", "1.9.0\0"
+      VALUE "ProductVersion", "1.10.0\0"
       VALUE "Comments", "engine 26.06\0"
     END
   END

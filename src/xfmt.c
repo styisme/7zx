@@ -135,6 +135,8 @@ const char *xf_format_name(int fmt)
     case XF_RAR:  return "RAR";
     case XF_LZH:  return "LZH";
     case XF_AR:   return "ar";
+    case XF_CPIO: return "cpio";
+    case XF_ZCMP: return ".Z";
     case XF_SPLIT:return "split";
     default:      return "7z";
   }
@@ -176,6 +178,10 @@ static int sniff(const char *path)
   if (got >= 8 && b[0] == '!' && b[1] == '<' && b[2] == 'a' && b[3] == 'r' &&
       b[4] == 'c' && b[5] == 'h' && b[6] == '>' && b[7] == '\n')
     return XF_AR;
+  if (got >= 6 && b[0] == '0' && b[1] == '7' && b[2] == '0' && b[3] == '7' &&
+      b[4] == '0' && (b[5] == '1' || b[5] == '2' || b[5] == '7'))
+    return XF_CPIO;
+  if (got >= 2 && b[0] == 0x1F && b[1] == 0x9D) return XF_ZCMP;
   /* LHA: a record length followed by "-lh.." or "-lz.." */
   if (got >= 9 && b[2] == '-' && (b[3] == 'l' || b[3] == 'z')) return XF_LZH;
   if (got >= 9 && (b[0] & 0x80) && b[2] == '-' && (b[3] == 'l' || b[3] == 'z'))
@@ -211,6 +217,8 @@ static int sniff(const char *path)
   if (ext_is(path, ".zst") || ext_is(path, ".tzst")) return XF_ZSTD;
   if (ext_is(path, ".rar")) return XF_RAR;
   if (ext_is(path, ".lzh") || ext_is(path, ".lha")) return XF_LZH;
+  if (ext_is(path, ".cpio")) return XF_CPIO;
+  if (ext_is(path, ".z")) return XF_ZCMP;
   if (ext_is(path, ".ar") || ext_is(path, ".deb") || ext_is(path, ".a") ||
       ext_is(path, ".udeb")) return XF_AR;
   fmt = (got >= 1 && (b[0] < 0xE1)) ? XF_LZMA : XF_NONE;
@@ -540,6 +548,7 @@ static int single_decode(XArc *a, XSink *sink)
   int rc;
   if (!zx_seek(&a->f, a->data_off)) return 2;
   if (a->fmt == XF_ZSTD) rc = xf_zstd_decode(a, sink, &out);
+  else if (a->fmt == XF_ZCMP) rc = xf_zcmp_extract(a, sink, 0);
   else if (a->fmt == XF_GZ) rc = gz_decode(a, &a->f, a->data_off, sink, &out);
   else if (a->fmt == XF_XZ) rc = xz_decode(a, &a->f, a->data_off, sink, &out);
   else rc = lzma_decode(a, &a->f, a->data_off, sink, &out);
@@ -611,10 +620,12 @@ XArc *xf_open(const char *path, const char *password)
     case XF_RAR: if (xf_rar_open(a) != 0) { if (!a->err[0]) xf_set_error(a, "bad RAR archive"); } break;
     case XF_LZH: if (xf_lzh_open(a) != 0) { if (!a->err[0]) xf_set_error(a, "bad LHA archive"); } break;
     case XF_AR: if (xf_ar_open(a) != 0) { if (!a->err[0]) xf_set_error(a, "bad ar archive"); } break;
+    case XF_CPIO: if (xf_cpio_open(a) != 0) { if (!a->err[0]) xf_set_error(a, "bad cpio archive"); } break;
     case XF_GZ:
     case XF_BZ2:
     case XF_XZ:
     case XF_ZSTD:
+    case XF_ZCMP:
     case XF_LZMA:
     default:
       a->data_off = 0;
@@ -721,6 +732,7 @@ int xf_extract(XArc *a, XSink *sink, char **masks, unsigned n_masks)
       case XF_BZ2:  r = xf_bz2_extract(a, sink, i); break;
       case XF_LZH:  r = xf_lzh_extract(a, sink, i); break;
       case XF_AR:   r = xf_ar_extract(a, sink, i); break;
+      case XF_CPIO: r = xf_cpio_extract(a, sink, i); break;
       default:      r = single_decode(a, sink); break;
     }
     if (sink->close) sink->close(sink->h, r == 0);

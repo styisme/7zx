@@ -50,7 +50,7 @@ static const char *const en[S_COUNT] = {
   "7zx is a self contained 7-Zip engine port. It runs from a single folder "
   "and keeps no service, driver or DLL behind.",
   "Read only: 7z, zip, tar, gzip, bzip2, xz, lzma, Zstandard, ISO, "
-  "CAB (store/MSZIP/LZX), RAR 4.x, LHA/LZH, ar/.deb and .001 volumes. "
+  "CAB (store/MSZIP/LZX), RAR 4.x, LHA/LZH, ar/.deb, cpio, .Z and .001 volumes. "
   "New archives are written as 7z. RAR5 (unpublished), MSI, CHM, WIM, "
   "RPM and XAR are not included.",
   "Extraction writes next to the archive, into a folder named after it, "

@@ -3,6 +3,17 @@
 版本号规则：语义化版本 `MAJOR.MINOR.PATCH`，`versionCode = MAJOR*10000 + MINOR*100 + PATCH`。
 修 bug 只升 PATCH，新增功能升 MINOR，破坏兼容才升 MAJOR。
 
+## v1.10.0 — 2026-12-26（versionCode 11000，build 13）
+
+### 新增
+- **cpio**（`src/fmt/fmt_cpio.c`）：newc（`070701`）、crc（`070702`）与 odc（`070707`）三种头。newc 的 4 字节名称/数据填充与 odc 的无填充都按规范处理，`TRAILER!!!` 收尾，`.cpio` 扩展名与魔数双路识别。之前文档里写的"cpio 探测"现在是真的解码：与 `7zz` 对拍 newc / crc / odc 三份样本，解出的目录树逐字节一致。
+- **`.Z`**（`src/fmt/fmt_zcmp.c`，Unix compress）：自研 LZW 解码器，码宽 9→16、块模式 clear 码、LSB 优先的位打包全部照 `compress` 的位流还原；单流格式，解出名字按 `compress` 的习惯去掉 `.Z`。用 ncompress 5.x 现造的文本（1 MB）、二进制混合（30 KB）、300 KB 随机数据（必然触发 clear 与满码宽）三份样本往返逐字节一致。
+- **测试**：套件 160 → **164 项**，只读容器一节新增 cpio 与 `.Z` 两个内嵌样本。
+
+### 修复
+- **cpio odc 填充**：odc 头之后既无名称填充也无数据填充（newc 才是 4 字节对齐），早先按 2 字节补位会让第二个成员起错位。
+- **`.Z` 位打包**：`compress` 的码流是 **LSB 优先**并成组写入，头一版按 MSB 解，第一个码就解成 195 而不是 97。
+
 ## v1.9.0 — 2026-12-26（versionCode 10900，build 12）
 
 这一版把 1.8.0 的「7-Zip 能开、7zx 打不开」补齐了：五种新解码器全部自研，并与官方 26.06 的 `7zz` 逐字节对拍。
