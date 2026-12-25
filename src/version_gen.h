@@ -4,13 +4,13 @@
 #ifndef Z7X_VERSION_GEN_H
 #define Z7X_VERSION_GEN_H
 
-#define Z7X_VERSION_STRING "1.10.0"
+#define Z7X_VERSION_STRING "1.11.0"
 #define Z7X_VERSION_MAJOR  1
-#define Z7X_VERSION_MINOR  10
+#define Z7X_VERSION_MINOR  11
 #define Z7X_VERSION_PATCH  0
-#define Z7X_BUILD_NUMBER   13
+#define Z7X_BUILD_NUMBER   14
 #define Z7X_BUILD_DATE     "2026-12-25"
-#define Z7X_VERSION_HEX    0x010A00
+#define Z7X_VERSION_HEX    0x010B00
 #define Z7X_VENDOR         "7zx project"
 #define Z7X_ENGINE_VERSION "26.06"
 

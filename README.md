@@ -43,7 +43,7 @@
 - **ZIP**（stored / deflate / zip64 中央目录，zipcrypto 与 AES 加密会明确报"不支持"）、**TAR**、**gzip(.gz/.tgz)**、**bzip2(.bz2/.tbz/.tbz2)**、**xz(.xz/.txz)**、**lzma**、**Zstandard(.zst/.tzst)**、**ISO 9660**（含 Joliet 名）、**CAB**、**RAR 4.x**（只读）、**LHA/LZH**、**ar / .deb / .a**、**cpio**（newc / crc / odc）、**`.Z`**（Unix compress）、**`.001` 分卷**（自动拼接后按内容识别内层格式）。
 - **CAB 全方法**：store、MSZIP（32 KB 预置字典的 deflate）与 LZX（含 x86 E8 还原、32 KB 帧），多文件夹、多文件切流都按 CFDATA 顺序还原；Quantum 压缩只在 1997 年几个安装包里出现过，遇到会报名字。
 - **RAR 4.x**：容器层（MAIN/FILE/ENDARC、ADD_SIZE、目录与属性）、Huffman+LZSS 解码器、VM 过滤器（E8/E8E9、Itanium、Delta、RGB、Audio）全部自研；固实与普通归档都能出正确字节（14 个 libarchive 官方样本逐一与 7-Zip 26.06 对拍）。RAR5、PPMd 成员与加密头会给出明确提示而不是静默出错。
-- **LHA/LZH**：级别 0/1/2 头、`-lh0-`（store）与 `-lh4-/-lh5-/-lh6-/-lh7-`（LZSS + 静态 Huffman，4/8/32/64 KB 窗口）都能解，扩展头（UTF 名、Unix 时间、权限）一起解析。`-lh1-/-lh2-/-lh3-/-lz5-/-lzs-/-pm2-` 这些老方法按名字报不支持。
+- **LHA/LZH 全方法**：级别 0/1/2 头、`-lh0-`/`-lz4-`/`-pm0-`（store）、`-lh4-/-lh5-/-lh6-/-lh7-`（LZSS + 静态 Huffman，4/8/32/64 KB 窗口）、**`-lh1-`/`-lh2-`**（自适应 Huffman，4/8 KB 窗口）、**`-lz5-`/`-lzs-`**（LArc 两代）、**`-pm2-`**（PMarc，MSX 常用）、**`-lk7-`**（LHARK 自家 `-lh7-`，64 KB 窗口，靠 level 1 头里的 OS 字节 `' '` 认出）全部可解；扩展头（UTF 名、Unix 时间、权限）一起解析。只剩 `-lh3-`（8 KB 窗 + 静态表）与 `-pm1-` 仍按名字报不支持——两者都没有可用的样本或参考实现可以对拍。
 - **ar / .deb / .a**：GNU 长名表（`//`）与 BSD `#1/len` 名前缀都支持，`.deb` 里的 `debian-binary / control.tar.* / data.tar.*` 原样列出。
 - **cpio**：newc / crc / odc 三种头，目录、嵌套路径与 4 字节（newc）或零填充（odc）都按规范处理。
 - **`.Z`**（Unix compress）：LZW，9→16 位码宽、块模式下的 clear 码、LSB 优先的位打包全部照 `compress` 的位流还原；`ncompress` 造的文本、二进制、300 KB 随机数据三种样本逐字节一致。

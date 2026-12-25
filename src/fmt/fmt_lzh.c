@@ -23,7 +23,7 @@
 
 #define LZH_NC     510   /* literal/length alphabet */
 #define LZH_NT     19    /* code length alphabet */
-#define LZH_NPT    26    /* biggest position alphabet */
+#define LZH_NPT    64    /* biggest position alphabet (64 KB windows) */
 #define LZH_MAXLEN 16
 
 typedef struct {
@@ -31,7 +31,8 @@ typedef struct {
   U32 csize;
   U32 usize;
   U32 dictbits;    /* 0 when stored */
-  U32 method;      /* 0 stored, 1 lh4..lh7 */
+  U32 method;      /* 0 stored, 1 lh4..lh7, 2 lh1/lh2, 3 lz5, 4 lzs, 5 pm2 */
+  U32 lhark;       /* 1 = LHARK's own -lh7- variant (64 KB window) */
 } LzhEnt;
 
 typedef struct LzhAux_s {
@@ -139,6 +140,9 @@ typedef struct {
   U8      *win;
   U32      winSize, winMask, winPos;
   U64      produced;
+  XSink   *sink;
+  int      sinkErr;
+  int      lhark;            /* LHARK's own -lh7- (64 KB window) */
 } LzhDec;
 
 static int lzh_read_tp(LzhDec *d, LzhTab *tab, unsigned num, int nbits, int spec)
@@ -226,10 +230,17 @@ static int lzh_read_c(LzhDec *d)
 
 static int lzh_put(LzhDec *d, U8 v)
 {
-  if (d->produced >= 0xFFFFFFFFull) return 0;
   d->win[d->winPos] = v;
   d->winPos = (d->winPos + 1) & d->winMask;
   d->produced++;
+  /* a full window is streamed out at once; flushing on an exact multiple of
+   * the window size instead would lose data whenever a copy straddles it */
+  if (d->winPos == 0) {
+    if (d->sink && d->sink->write && !d->sink->write(d->sink->h, d->win, d->winSize)) {
+      d->sinkErr = 1;
+      return 0;
+    }
+  }
   return 1;
 }
 
@@ -259,6 +270,9 @@ static int lzh_decode(LzhEnt *e, const U8 *in, U32 inLen, XSink *sink, U64 usize
   d.winMask = d.winSize - 1;
   d.win = (U8 *)zx_zalloc(d.winSize);
   if (!d.win) return 2;
+  d.sink = sink;
+  d.sinkErr = 0;
+  d.lhark = e->lhark;
 
   while (d.produced < usize && !rc) {
     U32 num;
@@ -271,7 +285,7 @@ static int lzh_decode(LzhEnt *e, const U8 *in, U32 inLen, XSink *sink, U64 usize
       if (!lzh_read_tp(&d, &d.tabT, LZH_NT, 5, 3)) { rc = 2; break; }
       if (!lzh_read_c(&d)) { rc = 2; break; }
       {
-        int pbit = (d.winSize <= 16384) ? 4 : 5;
+        int pbit = d.lhark ? 6 : ((d.winSize <= 16384) ? 4 : 5);
         if (!lzh_read_tp(&d, &d.tabP, LZH_NPT, pbit, -1)) { rc = 2; break; }
       }
     }
@@ -287,20 +301,41 @@ static int lzh_decode(LzhEnt *e, const U8 *in, U32 inLen, XSink *sink, U64 usize
     if (num < 256) {
       if (!lzh_put(&d, (U8)num)) { rc = 2; break; }
     } else {
-      U32 len = num - 256 + 3;
-      U32 dist;
-      if (d.symT >= 0) dist = (U32)d.symT;
+      U32 len, dist, code;
+      if (d.lhark) {
+        /* LHARK codes copies differently from everyone else */
+        if (num < 264) len = num - 256 + 3;
+        else if (num < 288) {
+          unsigned nlow = (num - 260) / 4;
+          len = ((4u + (num % 4)) << nlow) + (U32)lb_get(&d.bits, (int)nlow) + 3;
+        } else {
+          len = 514;
+        }
+      } else {
+        len = num - 256 + 3;
+      }
+      if (d.symT >= 0) code = (U32)d.symT;
       else {
         int t = lb_decode(&d.bits, &d.tabP);
         if (t < 0) { rc = 2; break; }
-        dist = (U32)t;
+        code = (U32)t;
       }
-      if (dist > 1) {
-        dist--;
-        dist = (1u << dist) + lb_get(&d.bits, (int)dist);
+      if (d.lhark) {
+        if (code < 4) dist = code + 1;
+        else {
+          unsigned nlow = (code - 2) / 2;
+          dist = ((2u + (code % 2)) << nlow) + (U32)lb_get(&d.bits, (int)nlow) + 1;
+        }
         if (d.bits.err) { rc = 2; break; }
+      } else {
+        dist = code;
+        if (dist > 1) {
+          dist--;
+          dist = (1u << dist) + lb_get(&d.bits, (int)dist);
+          if (d.bits.err) { rc = 2; break; }
+        }
+        dist++;                    /* the field stores distance - 1 */
       }
-      dist++;                      /* the field stores distance - 1 */
       if (dist > d.winSize) { rc = 2; break; }
       if (len > usize - d.produced) {
         len = (U32)(usize - d.produced);
@@ -308,17 +343,13 @@ static int lzh_decode(LzhEnt *e, const U8 *in, U32 inLen, XSink *sink, U64 usize
       if (!lzh_copy(&d, dist, len)) { rc = 2; break; }
       if (d.bits.err) break;
     }
-    /* stream the window out as it fills, so huge members do not pile up */
-    if (d.produced && d.produced % d.winSize == 0) {
-      if (!sink->write(sink->h, d.win, d.winSize)) { zx_free(d.win); return 3; }
-      d.winPos = 0;
-    }
   }
 
+  if (d.sinkErr) { zx_free(d.win); return 3; }
   /* flush the tail of the window */
-  if (!rc) {
-    U32 tail = (U32)(d.produced % d.winSize);
-    if (tail && !sink->write(sink->h, d.win, tail)) { zx_free(d.win); return 3; }
+  if (!rc && d.winPos && sink->write && !sink->write(sink->h, d.win, d.winPos)) {
+    zx_free(d.win);
+    return 3;
   }
   zx_free(d.win);
   return rc;
@@ -337,22 +368,41 @@ static U64 lzh_unix_time(U32 t)
   return v * 10000000ull;
 }
 
-static int lzh_method(LzhEnt *e, const char *m)
+static int lzh_method(LzhEnt *e, const char *m, U32 lhark)
 {
   if (m[0] != '-' || m[4] != '-') return 0;
   if (m[1] == 'l' && m[2] == 'h') {
     if (m[3] == '0') { e->method = 0; e->dictbits = 0; return 1; }
     if (m[3] == 'd') { e->method = 0; e->dictbits = 0; return 2; } /* dir */
+    if (m[3] == '1') { e->method = 2; e->dictbits = 12; return 1; }
+    if (m[3] == '2') { e->method = 2; e->dictbits = 13; return 1; }
     if (m[3] == '4') { e->method = 1; e->dictbits = 12; return 1; }
     if (m[3] == '5') { e->method = 1; e->dictbits = 13; return 1; }
     if (m[3] == '6') { e->method = 1; e->dictbits = 15; return 1; }
-    if (m[3] == '7') { e->method = 1; e->dictbits = 16; return 1; }
+    if (m[3] == '7') {
+      e->method = 1;
+      e->dictbits = 16;
+      if (lhark) e->lhark = 1;
+      return 1;
+    }
+  }
+  if (m[1] == 'p' && m[2] == 'm') {
+    if (m[3] == '0') { e->method = 0; e->dictbits = 0; return 1; }  /* -pm0- is stored */
+    if (m[3] == '2') { e->method = 5; e->dictbits = 13; return 1; }
+  }
+  if (m[1] == 'l' && m[2] == 'k') {
+    if (m[3] == '7') { e->method = 1; e->dictbits = 16; e->lhark = 1; return 1; }
+  }
+  if (m[1] == 'l' && m[2] == 'z') {
+    if (m[3] == '4') { e->method = 0; e->dictbits = 0; return 1; }  /* -lz4- is stored */
+    if (m[3] == '5') { e->method = 3; e->dictbits = 12; return 1; }
+    if (m[3] == 's') { e->method = 4; e->dictbits = 11; return 1; }
   }
   return -1;   /* recognised as LZH, but the method is not supported */
 }
 
 static int lzh_add(LzhAux *z, XArc *a, const char *name, U64 data, U32 csize, U32 usize,
-                   U32 dictbits, U32 method, U64 mtime, int is_dir, U32 attrib)
+                   U32 dictbits, U32 method, U32 lhark, U64 mtime, int is_dir, U32 attrib)
 {
   LzhEnt *e;
   if (!attrib) attrib = is_dir ? 0x10 : 0x20;
@@ -375,6 +425,7 @@ static int lzh_add(LzhAux *z, XArc *a, const char *name, U64 data, U32 csize, U3
   e->usize = usize;
   e->dictbits = dictbits;
   e->method = method;
+  e->lhark = lhark;
 
   if (!xf_add_entry(a, name, usize, csize, mtime, 0, attrib, is_dir, 0)) return 0;
   z->n++;
@@ -402,13 +453,29 @@ static int lzh_read_hdr(ZxFile *f, U64 pos, U64 size, U8 **outp, U32 *totalp)
     }
   }
   if (head[0] == 0 && head[1] == 0) return 1;
-  if (!(head[2] == '-' && (head[3] == 'l' || head[3] == 'z') && head[6] == '-'))
+  if (!(head[2] == '-' && (head[3] == 'l' || head[3] == 'z' ||
+                           head[3] == 'k' || head[3] == 'p') && head[6] == '-'))
     return 2;
 
   level = head[20];
   if (level == 2) {
     total = l16(head) & 0x7FFF;
     if (total < 24) return 2;
+    /* walk the extended header chain: a few writers put the 00 00 terminator
+     * outside the size field, so the real header is a couple of bytes longer */
+    {
+      U32 p = 24, k, end = 0;
+      for (k = 0; k < 512; k++) {
+        U8 e[2];
+        U32 next;
+        if (pos + p + 2 > size || !zx_seek(f, pos + p) || zx_read(f, e, 2) != 2) break;
+        next = l16(e);
+        if (!next) { end = p + 2; break; }
+        if (next < 3) break;
+        p += next;
+      }
+      if (end > total && end <= total + 4) total = end;
+    }
   } else if (level == 0) {
     total = (U32)head[0] + 2;
   } else if (level == 1) {
@@ -487,7 +554,7 @@ int xf_lzh_open(XArc *a)
     char name[Z7X_PATH_MAX];
     char dirname[Z7X_PATH_MAX];
     U64 mtime = 0;
-    U32 csize, usize, attr = 0;
+    U32 csize, usize, attr = 0, lhark_os = 0;
     LzhEnt probe;
     int mkind, is_dir = 0;
     U64 data;
@@ -516,6 +583,8 @@ int xf_lzh_open(XArc *a)
       name[pathLen] = 0;
       if (level == 1) {
         U32 base = 2 + (U32)h[0];
+        /* the byte after the header CRC identifies the creating tool */
+        if (22 + pathLen + 2 < total && h[22 + pathLen + 2] == 0x20) lhark_os = 1;
         /* level 1 counts the extended headers inside the packed size */
         if (base < total) {
           U32 over = total - base;
@@ -543,7 +612,7 @@ int xf_lzh_open(XArc *a)
     for (i = 0; name[i]; i++) if (name[i] == (char)0xFF) name[i] = '\\';
 
     zx_memset(&probe, 0, sizeof probe);
-    mkind = lzh_method(&probe, method);
+    mkind = lzh_method(&probe, method, lhark_os);
     if (mkind < 0) {
       zx_free(h);
       xf_set_error(a, "unsupported LHA compression method");
@@ -558,11 +627,21 @@ int xf_lzh_open(XArc *a)
         is_dir = 1;
       }
     }
-    if (!name[0]) { zx_free(h); break; }
+    if (!name[0]) {
+      /* a -lhd- record without a path is just a marker: skip it */
+      zx_free(h);
+      {
+        U64 next = pos + total + csize;
+        if (!total || next <= pos) break;
+        pos = next;
+      }
+      if (pos > size) break;
+      continue;
+    }
 
     data = pos + total;
     if (!lzh_add(z, a, name, data, csize, usize, probe.dictbits, probe.method,
-                 mtime, is_dir, attr)) {
+                 probe.lhark, mtime, is_dir, attr)) {
       zx_free(h);
       xf_set_error(a, "out of memory");
       return 1;
@@ -605,7 +684,16 @@ int xf_lzh_extract(XArc *a, XSink *sink, unsigned idx)
     zx_free(buf);
     return ok ? 0 : 3;
   }
-  rc = lzh_decode(ze, buf, csize, sink, e->size);
+  if (ze->method == 5)
+    rc = xf_pm2_decode(buf, csize, sink, e->size);
+  else if (ze->method == 2)
+    rc = xf_lzh1_decode(buf, csize, ze->dictbits, sink, e->size);
+  else if (ze->method == 3)
+    rc = xf_lz5_decode(buf, csize, sink, e->size);
+  else if (ze->method == 4)
+    rc = xf_lzs_decode(buf, csize, sink, e->size);
+  else
+    rc = lzh_decode(ze, buf, csize, sink, e->size);
   zx_free(buf);
   if (rc) { xf_set_error(a, "corrupt LHA data"); return rc == 3 ? 3 : 2; }
   return 0;

@@ -143,6 +143,11 @@ const char *xf_format_name(int fmt)
 }
 
 /* signature sniffing; the extension is only a fallback */
+static int lzh_method_byte(U8 c)
+{
+  return c == 'l' || c == 'z' || c == 'k' || c == 'p';
+}
+
 static int sniff(const char *path)
 {
   ZxFile f;
@@ -182,11 +187,11 @@ static int sniff(const char *path)
       b[4] == '0' && (b[5] == '1' || b[5] == '2' || b[5] == '7'))
     return XF_CPIO;
   if (got >= 2 && b[0] == 0x1F && b[1] == 0x9D) return XF_ZCMP;
-  /* LHA: a record length followed by "-lh.." or "-lz.." */
-  if (got >= 9 && b[2] == '-' && (b[3] == 'l' || b[3] == 'z')) return XF_LZH;
-  if (got >= 9 && (b[0] & 0x80) && b[2] == '-' && (b[3] == 'l' || b[3] == 'z'))
+  /* LHA: a record length followed by "-lh..", "-lz..", "-lk.." or "-pm.." */
+  if (got >= 9 && b[2] == '-' && lzh_method_byte(b[3])) return XF_LZH;
+  if (got >= 9 && (b[0] & 0x80) && b[2] == '-' && lzh_method_byte(b[3]))
     return XF_LZH;
-  if (got >= 9 && (b[0] & 0x80) && b[3] == '-' && (b[4] == 'l' || b[4] == 'z'))
+  if (got >= 9 && (b[0] & 0x80) && b[3] == '-' && lzh_method_byte(b[4]))
     return XF_LZH;
   if (got >= 16) {
     /* the ISO9660 primary volume descriptor sits at offset 0x8000 */

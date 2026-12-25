@@ -91,6 +91,11 @@ int xf_lzh_extract(XArc *a, XSink *sink, unsigned idx);
 int xf_cpio_open(XArc *a);
 int xf_cpio_extract(XArc *a, XSink *sink, unsigned idx);
 int xf_zcmp_extract(XArc *a, XSink *sink, unsigned idx);
+/* the old LHA methods, src/fmt/lzh1.c */
+int xf_lzh1_decode(const U8 *in, U32 inLen, U32 dictbits, XSink *sink, U64 usize);
+int xf_lz5_decode(const U8 *in, U32 inLen, XSink *sink, U64 usize);
+int xf_pm2_decode(const U8 *in, U32 inLen, XSink *sink, U64 usize);
+int xf_lzs_decode(const U8 *in, U32 inLen, XSink *sink, U64 usize);
 int xf_rar_extract_all(XArc *a, XSink *sink, char **masks, unsigned n_masks);
 int xf_cab_extract_all(XArc *a, XSink *sink, char **masks, unsigned n_masks);
 int xf_iso_extract(XArc *a, XSink *sink, unsigned idx);
