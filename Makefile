@@ -9,6 +9,8 @@
 # with build\build_msvc6.bat / build_msvc2022.bat).
 
 CROSS    ?= i686-w64-mingw32-
+CC_WIN   ?= $(CROSS)gcc
+WRES     ?= $(CROSS)windres
 CC_HOST  ?= cc
 SDK      := third_party/lzma-sdk/C
 
@@ -29,12 +31,18 @@ SDK_MT := \
 
 APP_CORE := src/util.c src/create.c src/extract.c src/update.c src/aes7z.c src/main.c
 
+# read-only support for containers other than 7z (zip, tar, gzip, bzip2, xz,
+# lzma, ISO9660) plus the shared inflate used by zip and gzip
+XFMT_CORE := src/aligned.c src/xfmt.c src/xfmt_cli.c src/fmt/inflate.c src/fmt/fmt_zip.c \
+             src/fmt/fmt_tar.c src/fmt/fmt_bz2.c src/fmt/fmt_iso.c
+XFMT_SDK  := $(SDK)/XzDec.c $(SDK)/XzIn.c $(SDK)/Xz.c $(SDK)/XzCrc64.c $(SDK)/XzCrc64Opt.c
+
 COMMON_DEFS := -DZ7_ST -DNDEBUG -DZ7_PPMD_SUPPORT
 SDK_INC     := -I$(SDK) -Isrc
 
 HOST_CFLAGS := -O2 -std=c99 -D_POSIX_C_SOURCE=200809L -DZ7X_NATIVE_FWD \
                $(COMMON_DEFS) $(SDK_INC) -Wall -Wextra -Wno-unused-parameter
-HOST_SRC    := $(APP_CORE) src/os/plat_posix.c src/sfx.c $(SDK_CORE)
+HOST_SRC    := $(APP_CORE) $(XFMT_CORE) src/os/plat_posix.c src/sfx.c $(SDK_CORE) $(XFMT_SDK)
 HOST_MT_OBJ := $(patsubst $(SDK)/%.c,obj/host/%.o,$(SDK_MT))
 HOST_CFLAGS_MT := $(filter-out -DZ7_ST,$(HOST_CFLAGS))
 
@@ -42,12 +50,16 @@ HOST_CFLAGS_MT := $(filter-out -DZ7_ST,$(HOST_CFLAGS))
 #   -march=i386   no CMOV/SSE, so 386/486 class CPUs can run it
 #   -fno-builtin  no implicit libc calls (there is no CRT)
 #   --subsystem 4.00  the PE subsystem version Windows 95 understands
+# Flags only gcc knows; a clang based cross driver (llvm-mingw) is also
+# supported, so they are probed instead of assumed.
+CC_WIN_IS_GCC := $(shell $(CC_WIN) --version 2>/dev/null | grep -c "Free Software Foundation")
+WIN_CFLAGS_GCC := $(if $(filter 0,$(CC_WIN_IS_GCC)),,-fno-tree-loop-distribute-patterns -fno-ident)
 WIN_CFLAGS  := -march=i386 -mtune=i386 -O2 -std=c99 \
                -DWINVER=0x0400 -D_WIN32_WINNT=0x0400 \
                -fno-stack-protector -fno-asynchronous-unwind-tables \
-               -fno-builtin -fno-tree-loop-distribute-patterns -fno-ident \
+               -fno-builtin $(WIN_CFLAGS_GCC) \
                $(COMMON_DEFS) $(SDK_INC) -Wall -Wextra -Wno-unused-parameter
-WIN_SRC     := $(APP_CORE) src/os/plat_win.c src/os/win9x_compat.c src/sfx.c $(SDK_CORE)
+WIN_SRC     := $(APP_CORE) $(XFMT_CORE) src/os/plat_win.c src/os/win9x_compat.c src/sfx.c $(SDK_CORE) $(XFMT_SDK)
 WIN_MT_OBJ  := $(patsubst $(SDK)/%.c,obj/win/%.o,$(SDK_MT))
 # USE_THREADS_CreateThread keeps the thread layer free of the CRT, which the
 # no-CRT Windows build does not link.
@@ -70,7 +82,7 @@ obj/host/%.o: $(SDK)/%.c
 
 obj/win/%.o: $(SDK)/%.c
 	@mkdir -p obj/win
-	$(CROSS)gcc $(WIN_CFLAGS_MT) -c -o $@ $<
+	$(CC_WIN) $(WIN_CFLAGS_MT) -c -o $@ $<
 
 dist/7zx: $(HOST_SRC) $(HOST_MT_OBJ) src/z7x.h src/version_gen.h
 	@mkdir -p dist
@@ -78,17 +90,22 @@ dist/7zx: $(HOST_SRC) $(HOST_MT_OBJ) src/z7x.h src/version_gen.h
 
 dist/version_info.o: src/res/version_info.rc
 	@mkdir -p dist
-	$(CROSS)windres -I src/res -O coff -o $@ src/res/version_info.rc
+	$(WRES) -I src/res -O coff -o $@ src/res/version_info.rc
 
-UI_SRC     := $(WIN_SRC) src/ui/winui.c src/ui/dragout.c
+UI_SRC     := $(WIN_SRC) src/ui/fm.c src/ui/dragout.c src/ui/lang_en.c
+# The Chinese table is stored as UTF-8 and converted to the ANSI code page at
+# start up (see lang_set() in fm.c), so any compiler can build it.
+UI_OBJ     :=
 UI_LDFLAGS := -nostdlib -Wl,--subsystem,windows -Wl,--entry,_zx_win_entry \
               -Wl,--major-subsystem-version,4 -Wl,--minor-subsystem-version,0 \
               -Wl,--stack,1048576 -lkernel32 -luser32 -lgdi32 -lshell32 -lcomdlg32 \
-              -lole32 -lgcc
+              -lole32 -ladvapi32 -lgcc
 
-dist/7zxui.exe: $(UI_SRC) $(WIN_MT_OBJ) dist/version_info.o src/z7x.h src/version_gen.h
+UI_SRC     += src/ui/lang_zh.c
+
+dist/7zxui.exe: $(UI_SRC) $(UI_OBJ) $(WIN_MT_OBJ) dist/version_info.o src/z7x.h src/version_gen.h
 	@mkdir -p dist
-	$(CROSS)gcc $(WIN_CFLAGS) -DZ7X_GUI_BUILD $(UI_SRC) $(WIN_MT_OBJ) dist/version_info.o \
+	$(CC_WIN) $(WIN_CFLAGS) -DZ7X_GUI_BUILD $(UI_SRC) $(UI_OBJ) $(WIN_MT_OBJ) dist/version_info.o \
 	    -o $@ $(UI_LDFLAGS)
 
 # The Explorer handler is a DLL: same no-CRT rules, plus advapi32 for the
@@ -101,7 +118,7 @@ SFX_LDFLAGS := $(WIN_LDFLAGS)
 
 dist/7zxsfs.exe: $(SFX_SRC) $(WIN_MT_OBJ) dist/version_info.o src/z7x.h src/version_gen.h
 	@mkdir -p dist
-	$(CROSS)gcc $(WIN_CFLAGS) -DZ7X_SFX_BUILD $(SFX_SRC) $(WIN_MT_OBJ) dist/version_info.o \
+	$(CC_WIN) $(WIN_CFLAGS) -DZ7X_SFX_BUILD $(SFX_SRC) $(WIN_MT_OBJ) dist/version_info.o \
 	    -o $@ $(SFX_LDFLAGS)
 
 SHELL_LDFLAGS := -nostdlib -shared -Wl,--entry,_DllMain@12 \
@@ -111,11 +128,11 @@ SHELL_LDFLAGS := -nostdlib -shared -Wl,--entry,_DllMain@12 \
 
 dist/7zxshellext.dll: src/shell/shellext.c
 	@mkdir -p dist
-	$(CROSS)gcc $(WIN_CFLAGS) src/shell/shellext.c -o $@ $(SHELL_LDFLAGS)
+	$(CC_WIN) $(WIN_CFLAGS) src/shell/shellext.c -o $@ $(SHELL_LDFLAGS)
 
 dist/7zx.exe: $(WIN_SRC) $(WIN_MT_OBJ) dist/version_info.o src/z7x.h src/version_gen.h
 	@mkdir -p dist
-	$(CROSS)gcc $(WIN_CFLAGS) $(WIN_SRC) $(WIN_MT_OBJ) dist/version_info.o \
+	$(CC_WIN) $(WIN_CFLAGS) $(WIN_SRC) $(WIN_MT_OBJ) dist/version_info.o \
 	    -o $@ $(WIN_LDFLAGS)
 
 test: host

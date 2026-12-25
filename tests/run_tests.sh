@@ -373,6 +373,150 @@ else
   printf '\n  (skipping official 7-Zip cross-checks: set REF7Z=/path/to/7zz)\n'
 fi
 
+banner "read only containers (zip/tar/gz/bz2/xz/lzma/iso/001)"
+
+# Fixtures are built with the Python standard library so this section runs on a
+# bare CI box without any reference binary.
+mkdir -p "$TMP/fx"
+python3 - "$TMP/fx" <<'PY'
+import bz2, gzip, io, lzma, os, struct, sys, tarfile, zipfile
+
+out = sys.argv[1]
+src = os.path.join(out, "src")
+os.makedirs(os.path.join(src, "sub"), exist_ok=True)
+os.makedirs(os.path.join(src, "empty_dir"), exist_ok=True)
+open(os.path.join(src, "a.txt"), "w").write("hello world\n")
+open(os.path.join(src, "sub", "b.txt"), "w").write("second file\n")
+open(os.path.join(src, "empty.txt"), "w").close()
+blob = bytes((i * 7 + i // 251) & 0xFF for i in range(200000))
+open(os.path.join(src, "sub", "rand.bin"), "wb").write(blob)
+
+def walk(base):
+    for root, dirs, files in os.walk(base):
+        for f in files:
+            p = os.path.join(root, f)
+            yield os.path.relpath(p, base).replace(os.sep, "/"), open(p, "rb").read()
+
+# zip (stored + deflate)
+with zipfile.ZipFile(os.path.join(out, "f.zip"), "w", zipfile.ZIP_DEFLATED) as z:
+    for name, data in walk(src):
+        z.writestr(name, data)
+# tar and the two-layer compressed tars
+with tarfile.open(os.path.join(out, "f.tar"), "w") as t:
+    t.add(src, arcname="src")
+raw = open(os.path.join(out, "f.tar"), "rb").read()
+open(os.path.join(out, "f.tar.gz"), "wb").write(gzip.compress(raw))
+open(os.path.join(out, "f.tar.bz2"), "wb").write(bz2.compress(raw))
+open(os.path.join(out, "f.tar.xz"), "wb").write(lzma.compress(raw))
+# single file streams
+text = b"7zx single stream payload\n" * 1000
+open(os.path.join(out, "f.gz"), "wb").write(gzip.compress(text))
+open(os.path.join(out, "f.bz2"), "wb").write(bz2.compress(text))
+open(os.path.join(out, "f.xz"), "wb").write(lzma.compress(text))
+open(os.path.join(out, "f.lzma"), "wb").write(
+    lzma.compress(text, format=lzma.FORMAT_ALONE))
+open(os.path.join(out, "f.z"), "wb").write(b"")   # placeholder, not tested
+
+# a minimal ISO9660 image (see docs/DESIGN.md: PVD + terminator + path tables)
+def _pad(b, n):
+    return b + b"\0" * ((n - len(b) % n) % n)
+
+def _dirrec(name, lba, size, flags, date7):
+    nb = name if name in (b"\x00", b"\x01") else name + b";1"
+    L = 33 + len(nb) + (len(nb) % 2)
+    r = bytearray(L)
+    r[0] = L
+    r[2:6] = struct.pack("<I", lba)
+    r[6:10] = struct.pack(">I", lba)
+    r[10:14] = struct.pack("<I", size)
+    r[14:18] = struct.pack(">I", size)
+    r[18:25] = date7
+    r[25] = flags
+    r[28:30] = struct.pack("<H", 1)
+    r[30:32] = struct.pack(">H", 1)
+    r[32] = len(nb)
+    r[33:33 + len(nb)] = nb
+    return bytes(r)
+
+date7 = bytes([126, 12, 25, 22, 0, 0, 0])
+blk = 2048
+root_lba, sub_lba = 20, 21
+root = _dirrec(b"\x00", root_lba, blk, 2, date7) + _dirrec(b"\x01", root_lba, blk, 2, date7)
+root += _dirrec(b"README.TXT", 22, len(b"Hello ISO\r\n"), 0, date7)
+root += _dirrec(b"SUB", sub_lba, blk, 2, date7)
+root = _pad(root, blk)
+sub = _dirrec(b"\x00", sub_lba, blk, 2, date7) + _dirrec(b"\x01", root_lba, blk, 2, date7)
+sub += _dirrec(b"A.TXT", 23, len(b"nested\r\n"), 0, date7)
+sub = _pad(sub, blk)
+pvd = bytearray(blk)
+pvd[0] = 1
+pvd[1:6] = b"CD001"
+pvd[6] = 1
+pvd[8:40] = b"7ZX".ljust(32)
+pvd[40:72] = b"7ZXTEST".ljust(32)
+pvd[80:88] = struct.pack("<I", 24) + struct.pack(">I", 24)
+pvd[120:124] = struct.pack("<H", 1) + struct.pack(">H", 1)
+pvd[124:128] = struct.pack("<H", 1) + struct.pack(">H", 1)
+pvd[128:132] = struct.pack("<H", blk) + struct.pack(">H", blk)
+pvd[156:190] = _dirrec(b"\x00", root_lba, blk, 2, date7)[:34]
+term = bytearray(blk)
+term[0] = 255
+term[1:6] = b"CD001"
+term[6] = 1
+img = bytearray()
+img += b"\0" * (16 * blk)
+img += pvd + term
+img += _pad(struct.pack("<BBIBHI", 1, 0, root_lba, 1, 0, 0), blk)
+img += _pad(struct.pack(">BBIBHI", 1, 0, root_lba, 1, 0, 0), blk)
+img += root + sub
+img += _pad(b"Hello ISO\r\n", blk) + _pad(b"nested\r\n", blk)
+open(os.path.join(out, "f.iso"), "wb").write(bytes(img))
+PY
+
+for fmt in zip tar tar.gz tar.bz2 tar.xz; do
+  "$Z7X" l "$TMP/fx/f.$fmt" >/dev/null 2>&1 && ok "list f.$fmt" || bad "list f.$fmt"
+  rm -rf "$TMP/xf"; mkdir -p "$TMP/xf"
+  ( cd "$TMP/xf" && "$Z7X" x "../fx/f.$fmt" >/dev/null 2>&1 )
+  same=1
+  for f in a.txt empty.txt sub/b.txt sub/rand.bin; do
+    got=$(find "$TMP/xf" -name "$(basename "$f")" -type f | head -1)
+    [ -n "$got" ] && cmp -s "$TMP/fx/src/$f" "$got" || same=0
+  done
+  [ "$same" = 1 ] && ok "extract f.$fmt byte for byte" || bad "extract f.$fmt byte for byte"
+done
+
+for fmt in gz bz2 xz lzma; do
+  "$Z7X" l "$TMP/fx/f.$fmt" >/dev/null 2>&1 && ok "list f.$fmt" || bad "list f.$fmt"
+  rm -rf "$TMP/xs"; mkdir -p "$TMP/xs"
+  ( cd "$TMP/xs" && "$Z7X" x "../fx/f.$fmt" >/dev/null 2>&1 )
+  got=$(cat "$TMP/xs/f" 2>/dev/null | wc -c | tr -d ' ')
+  [ "$got" = 26000 ] && ok "extract f.$fmt (26000 bytes)" || bad "extract f.$fmt ($got bytes)"
+done
+
+"$Z7X" l "$TMP/fx/f.iso" >/dev/null 2>&1 && ok "list f.iso" || bad "list f.iso"
+rm -rf "$TMP/xi"; mkdir -p "$TMP/xi"
+if ( cd "$TMP/xi" && "$Z7X" x "../fx/f.iso" >/dev/null 2>&1 ) &&
+   [ "$(tr -d "\r\n" < "$TMP/xi/SUB/A.TXT" 2>/dev/null)" = "nested" ]; then
+  ok "extract f.iso (nested SUB/A.TXT)"
+else
+  bad "extract f.iso (nested SUB/A.TXT)"
+fi
+
+# .001 volumes: split a real 7z and make sure it is joined and read back
+if command -v split >/dev/null 2>&1; then
+  cp "$TMP/s.7z" "$TMP/fx/v.7z"
+  ( cd "$TMP/fx" && split -b 100000 -d -a 3 v.7z v.7z. && rm -f v.7z )
+  first=$(ls "$TMP/fx"/v.7z.001 2>/dev/null)
+  if [ -n "$first" ]; then
+    "$Z7X" l "$TMP/fx/v.7z.001" >/dev/null 2>&1 &&
+      ok "list a 7z split into .001 volumes" || bad "list a 7z split into .001 volumes"
+    rm -rf "$TMP/xv"; mkdir -p "$TMP/xv"
+    ( cd "$TMP/xv" && "$Z7X" x "../fx/v.7z.001" >/dev/null 2>&1 ) &&
+      compare_trees "$TMP/data" "$TMP/xv/data" &&
+      ok "extract across .001 volumes" || bad "extract across .001 volumes"
+  fi
+fi
+
 banner "summary"
 printf '  %d passed, %d failed (archive size %s bytes, payload %s bytes)\n' \
   "$PASS" "$FAIL" "$(wc -c < "$TMP/s.7z")" "$DATA_SIZE"

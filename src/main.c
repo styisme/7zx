@@ -800,6 +800,17 @@ int zx_main(int argc, char **argv)
     return zx_archive_rename(archive, specs, nSpecs / 2, &opt);
   }
 
+  /* containers other than 7z (zip / tar / gzip / bzip2 / xz / lzma / iso)
+   * are read by the xfmt backends; a 7z file never takes this branch */
+  {
+    extern int xf_cli_try(const char *arc, const char *outdir, char cmd,
+                          const ZxOptions *opt, char **masks,
+                          unsigned n_masks, int *code);
+    int code = 0;
+    if (xf_cli_try(archive, outDir, cmd[0], &opt, specs, nSpecs, &code))
+      return code;
+  }
+
   if (opt.stream_out) opt.quiet = 1;   /* stdout carries raw data only */
   else banner();
   return zx_archive_read(archive, outDir, cmd[0], &opt, specs, nSpecs);
